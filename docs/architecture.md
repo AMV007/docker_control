@@ -1,0 +1,230 @@
+# Architecture
+
+## Overview
+
+DockUp is a single Go binary with an embedded React SPA. It runs as the DSM package service, talks to the Docker engine over the Unix socket, and serves the UI and REST/SSE API on port 8099.
+
+```mermaid
+flowchart LR
+    UI[React SPA] -->|REST + SSE| API[HTTP API]
+    API --> RUN[Run manager]
+    API --> STORE[(bbolt store)]
+    RUN --> SCH[Scheduler]
+    RUN --> UPD[Updater]
+    RUN --> NOT[Notifiers]
+    UPD --> ENG[Docker engine adapter]
+    UPD --> REG[Registry checker]
+    ENG -->|/var/run/docker.sock| DOCKER[Docker Engine]
+    REG -->|HTTPS| REGISTRY[Registries]
+    NOT --> DSM[synodsmnotify]
+    NOT --> TG[Telegram]
+    NOT --> WH[Webhook]
+    SCH --> STORE
+```
+
+## Runtime topology
+
+- `dockup` binary from `/var/packages/dockup/target/dockup`.
+- Data: `/var/packages/dockup/var/dockup.db` (bbolt, 0600), log `/var/packages/dockup/var/dockup.log`.
+- Listener: `0.0.0.0:8099` (fixed). UI and API are same-origin, so no CORS.
+- Service user: root (Docker socket). DSM package privilege `run-as: root`.
+- The React build is embedded with `//go:embed`; no static files on disk except the binary.
+- `--fake-engine` replaces the Docker adapter with an in-memory fake and seeds demo data (never used by the package).
+
+## Layers and packages
+
+```
+cmd/dockup/              main, flags, signal handling, wiring
+internal/config/         typed settings, defaults, validation
+internal/model/          domain types: Container, Policy, Settings, HistoryEntry, Run
+internal/store/          bbolt persistence, migrations, retention
+internal/docker/         Engine interface, Docker SDK adapter, image ref parsing
+internal/docker/fake/    in-memory engine for tests and --fake-engine
+internal/registry/       manifest digest checks, auth resolution
+internal/updater/        recreate planner (pure), update pipeline, health/rollback
+internal/scheduler/      schedule math, window math, tick loop
+internal/notify/         Notifier interface, DSM/Telegram/webhook, event formatting
+internal/run/            run manager: serialization, progress events, run state
+internal/httpapi/        routes, handlers, middleware, SSE
+internal/auth/           password hash, sessions, rate limit
+internal/logging/        slog setup, rotation
+```
+
+Dependency direction: `cmd` → `httpapi`, `run`, `scheduler`; `run` → `updater`, `docker`, `registry`, `notify`, `store`; `updater` → `docker`, `store`, `notify` via interfaces. Domain packages never import `httpapi`.
+
+## Domain types
+
+- `Container`: ID, name, image reference, tag, state, health, image ID, repo digests, compose project/service, auto-remove, swarm, restart policy, labels subset, created time.
+- `Policy`: keyed by container name; `AutoUpdate` bool, `Source` (`ui` or `label`), updated time.
+- `Settings`: schedule, maintenance window, health timeout/settle, notifications, registries, retention.
+- `UpdateStatus`: `unknown | up-to-date | available | check-failed | pinned | local`, with remote digest, error, checked time.
+- `HistoryEntry`: see TZ FR-3.6.1, plus run ID and trigger.
+- `Run`: ID, kind (`check`, `update`, `check-update`), trigger, started/finished, progress list, state.
+
+## Docker engine adapter
+
+`docker.Engine` is a narrow interface so the updater can be tested without Docker:
+
+```go
+List(ctx) ([]model.Container, error)
+Inspect(ctx, name) (*types.ContainerJSON, error)
+Pull(ctx, ref string, auth *registry.Auth) (imageID string, err error)
+Create(ctx, spec CreateSpec) (id string, err error)
+Start(ctx, id) error
+Stop(ctx, id, timeout) error
+Remove(ctx, id, removeVolumes bool) error
+Rename(ctx, id, name) error
+WaitHealthy(ctx, id, timeout, settle) error
+```
+
+The real adapter uses `github.com/docker/docker/client` with API negotiation, `ContainerList`, `ContainerInspect`, `ImagePull` (with `RegistryAuth`), `ContainerCreate`, `ContainerStart/Stop/Remove/Rename`. It is the only package that knows Docker SDK types; `CreateSpec` is a domain-owned struct.
+
+### Recreate planner (pure function)
+
+Input: `types.ContainerJSON` from inspect. Output: `CreateSpec` (Config, HostConfig, NetworkingConfig, name). Rules:
+
+- Deep-copy `Config`; keep env, entrypoint, cmd, user, working dir, labels, exposed ports, volumes, healthcheck, stop signal/timeout.
+- Copy `HostConfig` and normalize:
+  - keep binds, port bindings, restart policy, resources, capabilities, security opts, sysctls, ulimits, devices/device requests, DNS, extra hosts, log config, tmpfs, network mode;
+  - drop runtime-only fields that Docker rejects or that no longer apply;
+  - reconstruct `Mounts` for named/anonymous volumes from inspect `Mounts` only when the target is not already covered by `Binds`, preserving volume names and read/write mode (anonymous volume data must survive).
+- Build `NetworkingConfig.EndpointsConfig` from inspect `NetworkSettings.Networks`, preserving aliases, driver opts, IPAM config (static IPv4/IPv6) and links.
+- Refuse when `HostConfig.AutoRemove` is true or the container is a Swarm task.
+- Container name is preserved; recreation uses stop → rename old to `dockup-old-<name>-<unix>` → create new with original name → start.
+
+### Update pipeline
+
+```
+load policy + inspect
+  -> pull image (auth resolved by registry host)
+  -> if image ID == container Image: finish "up-to-date"
+  -> capture desired running state
+  -> stop (if running) + rename old
+  -> create new + start (if running)
+  -> health check: HEALTHCHECK -> healthy; else running + settle
+  -> success: remove old container (keep volumes)
+  -> failure: stop/remove new, rename old back, start old (rollback)
+  -> write history + emit progress + notify
+```
+
+A process-wide mutex prevents concurrent runs; a manual update during an active run returns 409. Pull happens before any destructive step, so a pull failure leaves the container untouched. Old image layers are not pruned (out of scope).
+
+## Registry checker
+
+- Parse the image reference with `github.com/google/go-containerregistry/name` (default registry `index.docker.io`).
+- `remote.Head(ref)` (or `remote.Get` for content) fetches the manifest digest without pulling layers.
+- Auth resolution: exact registry host settings first (basic auth), otherwise anonymous. Docker Hub token flow is handled by `go-containerregistry`.
+- Compare remote digest with local `RepoDigests`. If no local repo digest exists, status is `local` unless the pull result can be compared later.
+- Digest-pinned references (`@sha256:`) are `pinned`.
+- Failures are classified: not found / unauthorized / network / TLS / other, each with a user-facing message.
+
+## Scheduler
+
+- Tick every 30 s with an injectable clock.
+- Persisted `lastRunAt`, `nextRunAt`, `lastRunSummary`.
+- `ComputeNext(now, settings, lastRun)` is pure and unit-tested:
+  - daily: next HH:MM (today or tomorrow);
+  - interval: lastRun + interval;
+  - window: if the candidate is outside the window, move to the next window start; windows may cross midnight;
+  - missed runs execute at the first tick inside the next window.
+- Auto-update runs only inside the window; manual "Run now" bypasses it.
+- Scheduler calls the same run manager as the UI.
+
+## Run manager and API
+
+`internal/run` serializes all work, assigns run IDs, records progress, and bridges to SSE subscribers. It survives UI disconnects; state is queryable via `GET /api/runs/{id}`.
+
+### REST endpoints
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/api/session` | setup required / authenticated |
+| POST | `/api/setup` | create password (only once) |
+| POST | `/api/login` | password login |
+| POST | `/api/logout` | clear session |
+| POST | `/api/password` | change password, invalidate sessions |
+| GET | `/api/overview` | counts, scheduler state, docker info, version |
+| GET | `/api/containers` | list + statuses |
+| GET | `/api/containers/{name}` | detail + recent history |
+| PATCH | `/api/containers/{name}` | auto-update policy |
+| POST | `/api/containers/{name}/check` | check one |
+| POST | `/api/containers/{name}/update` | update one |
+| POST | `/api/check` | check all enabled |
+| POST | `/api/update-all` | check + update all available |
+| POST | `/api/run-now` | full scheduled run now |
+| GET | `/api/runs/{id}` | run snapshot |
+| GET | `/api/events` | SSE stream of run progress |
+| GET | `/api/history` | paginated history |
+| GET | `/api/history/{id}` | history entry |
+| GET/PUT | `/api/settings` | settings (secrets masked) |
+| POST | `/api/settings/test/{dsm\|telegram\|webhook}` | send test |
+| POST | `/api/registries/test` | registry check |
+
+All endpoints except `session`, `setup`, `login` and `health` require auth. Mutations require `X-DockUp-Request: 1`, JSON content type and same-origin.
+
+## Persistence (bbolt)
+
+Buckets:
+
+- `meta`: password hash, session secret, schema version, last run summary, scheduler timestamps.
+- `policies`: key = container name → Policy.
+- `history`: key = big-endian sequence → HistoryEntry; secondary index bucket by time for pagination; prune to 1000.
+- `settings`: single JSON document.
+- `checkcache`: key = container name → last check status/digest/error.
+
+All writes happen in bbolt transactions. The database file is created with 0600; the var directory is 0700.
+
+## Auth and security
+
+- Password: bcrypt (cost 12), minimum 10 characters.
+- Session cookie: random 32-byte session ID signed with HMAC-SHA256 secret stored in `meta`; payload includes expiry (30 days). Logout and password change bump a session epoch stored in `meta`, invalidating all cookies.
+- Login rate limit: 5 failures per minute per remote IP (in-memory token bucket), 429 with `Retry-After`.
+- CSRF: same-origin check + custom header on mutations; cookies `HttpOnly`, `SameSite=Lax`, `Secure` when the request is HTTPS.
+- Secrets (Telegram token, registry passwords, webhook secret) are stored in bbolt, never returned by the API (masked as `"********"`), never logged.
+- The service runs as root; the attack surface is limited to the fixed API, Docker operations needed by the updater, and outbound notifications. No shell is used except `synodsmnotify` with fixed arguments.
+- Request bodies are limited (1 MB), JSON decoding is strict, container names are validated against Docker's name grammar.
+
+## Frontend
+
+- React 19 + TypeScript + Vite, React Router, TanStack Query for server state, plain CSS with design tokens (light/dark/system).
+- Components in `web/src/components`, screens in `web/src/screens`, API client in `web/src/api`, shared types in `web/src/types.ts`.
+- Server state is the source of truth; the UI never derives update status locally. Mutations invalidate queries and show toasts.
+- SSE drives live run progress; on reconnect the run snapshot is fetched.
+- No global state library; auth/session and theme live in small contexts.
+
+## Packaging (SPK)
+
+```
+packaging/
+  INFO                     package metadata (dockup, version, arch x86_64, dsm_app)
+  PACKAGE_ICON.PNG         72x72
+  PACKAGE_ICON_256.PNG     256x256
+  conf/privilege           run-as root
+  conf/resource            port/firewall declaration (if supported)
+  scripts/                 preinst, postinst, preuninst, postuninst, preupgrade, postupgrade, start-stop-status
+  ui/                      DSM main-menu registration (config + icons)
+  build-spk.sh             build binary + frontend, assemble, tar
+  validate-spk.sh          structure, permissions, version/arch checks
+```
+
+- `package.tgz` contains the static `dockup` binary and license.
+- Scripts use `$SYNOPKG_PKGDEST`, `$SYNOPKG_PKGVAR`, `$SYNOPKG_PKGNAME`, write a PID file, redirect output to the log, and return correct status codes.
+- The DSM launcher file (exact format verified against DSM 7 docs during the packaging step) points to `http://<nas>:8099/`; the package must appear in the main menu.
+- The SPK is unsigned; README explains DSM trust settings and the manual-install warning.
+
+## Testing strategy
+
+- Go unit tests: planner (fixtures of inspect JSON with volumes/networks/ports), scheduler (table-driven clock cases incl. midnight windows), registry (in-memory registry from `go-containerregistry`), auth, store, notifiers (httptest), API handlers (fake engine).
+- Fake engine: scripted pull/create/start/health failures to exercise success, up-to-date, rollback, rollback failure, stopped container, unsafe container, compose labels.
+- Frontend: Vitest + Testing Library for components and validation; Playwright E2E against the backend with `--fake-engine` covering setup, login, list, toggle, check, update, rollback display, history, settings, theme and mobile viewport.
+- SPK: `validate-spk.sh` checks archive layout, executable bits, INFO fields, version consistency and required UI assets; scripts pass `sh -n`.
+- Real-Docker E2E script (`scripts/e2e-docker.sh`) is provided for a machine with Docker: starts a local registry and two test containers, runs a check and an update, asserts the new image and preserved config. It is not runnable in this environment (no Docker).
+
+## Where to make a change
+
+- Add a container field to the UI → `internal/docker` mapping → `internal/model` → `web/src/types.ts` → list/details components.
+- Change update behavior → `internal/updater` (+ planner tests).
+- Add a notification channel → implement `notify.Notifier`, register in `internal/notify`, add settings + a test button.
+- Change schedule semantics → `internal/scheduler` pure functions and TZ FR-3.4.x.
+- Add an API endpoint → handler in `internal/httpapi`, types in `web/src/api`, then the screen.
+- Change packaging → `packaging/` and README install section.

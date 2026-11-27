@@ -1,0 +1,55 @@
+# Memory
+
+## Environment
+
+- Development runs in a Linux container (no systemd, no Docker CLI, no `/var/run/docker.sock`).
+- Node.js 22 and npm 10 are available. Go is not preinstalled; step 1 installs a local Go toolchain (download from go.dev into a user-writable directory, no sudo).
+- `shellcheck`, `docker` and DSM tooling are absent. Packaging validation uses `sh -n` and a custom structure validator; real-Docker E2E is a script the user or CI can run elsewhere.
+- The only DSM available is the user's NAS (DSM 7.2 x86_64). The final `.spk` is validated structurally here and installed by the user.
+
+## Decisions
+
+- 2026-11-27: Target DSM 7.2 x86_64 only; ARM build support is deferred (user's NAS is x86_64).
+- 2026-11-27: Implement our own updater via the Docker Engine API instead of wrapping Watchtower (user choice: no extra container, full control over progress and rollback).
+- 2026-11-27: Auto-update is opt-in per container via checkboxes; Containers Manager Projects must be listed and updatable individually (user choice).
+- 2026-11-27: MVP includes schedule + maintenance window, health check + rollback, DSM notifications, Telegram/webhook, and update history (user choice).
+- 2026-11-27: Verification is done by the user on the NAS; this environment relies on unit tests, a fake Docker engine, Playwright, and an SPK structure validator.
+- 2026-11-27: Backend is Go with an embedded React SPA: one static binary, no runtime dependencies on the NAS.
+- 2026-11-27: Persistence uses bbolt instead of SQLite: pure Go, no CGO, simple transactions and retention.
+- 2026-11-27: Docker access via the official Docker SDK client; registry digest checks via `go-containerregistry` so checks do not pull layers.
+- 2026-11-27: The package service runs as root because DSM's Docker socket is root-owned; the UI enforces its own password auth, rate limiting and CSRF protection.
+- 2026-11-27: Fixed port 8099; HTTPS is delegated to the DSM reverse proxy. English-only UI in v1.
+- 2026-11-27: Policy is keyed by container name (stable across recreation, deterministic for compose), with optional Docker labels `dockup.enable=true|false` as a secondary source.
+- 2026-11-27: Recreate keeps the old stopped container (renamed) until the new one passes its health check, then removes it without volumes. Rollback renames and starts the old container.
+- 2026-11-27: Auto-updates only run inside the maintenance window; if the scheduled time is outside, the run is deferred to the next window start. Manual actions bypass the window.
+- 2026-11-27: History stores update attempts only (not every check), capped at 1000 entries.
+- 2026-11-27: `--fake-engine` provides seeded demo data for development and Playwright; the packaged service never passes the flag.
+
+## Gotchas
+
+### Docker recreate
+- `HostConfig.AutoRemove` containers cannot be renamed/rolled back → refuse updates with an explanation.
+- Anonymous volumes (`VOLUME` in the image) appear in inspect `Mounts` but not in `HostConfig.Binds`; they must be re-added as volume mounts with the same volume name or data is lost.
+- Copying `HostConfig.Mounts` and `Binds` together can duplicate mounts and fail creation; build `Mounts` only for targets not already in `Binds`.
+- Multiple networks: `HostConfig.NetworkMode` plus `NetworkingConfig.EndpointsConfig` from `NetworkSettings.Networks`; static IPs live in `IPAMConfig`.
+- Docker Hub image references without a host must be normalized to `index.docker.io`; library images need the `library/` prefix for registry checks.
+- Multi-arch images: Docker's local `RepoDigests` usually contains the index digest, which matches the registry manifest digest; platform-specific digest mismatches are a known edge case.
+- Pulling a mutable tag (`latest`) before comparing image IDs changes the local tag but not the running container; that is safe and is how the updater detects the change.
+- A stopped container with a restart policy stays stopped after an explicit stop, so rename/recreate is safe.
+
+### Compose projects
+- Project containers carry `com.docker.compose.project` / `.service` labels; preserving all labels and the container name keeps them attached to the project after recreation.
+- DockUp never edits compose files; the next `docker compose up` may recreate a container again, which is acceptable.
+- Compose `depends_on` ordering is not reproduced when updating several containers; updates run sequentially in a deterministic order.
+
+### DSM packaging
+- DSM 7 manual install of an unsigned SPK requires the Package Center trust setting to allow any publisher; README must state this.
+- The exact DSM main-menu registration format (`ui/` + `config` vs INFO fields) must be verified against DSM 7 documentation during the packaging step; the app is still reachable directly at port 8099 as a fallback.
+- `synodsmnotify` path and argument syntax differ between DSM versions; verify on DSM 7.2 and treat a missing command as a non-fatal disabled channel.
+- Package scripts must be POSIX `sh`, executable, and return 0 on success; data under `$SYNOPKG_PKGVAR` survives upgrades and "keep data" uninstalls.
+- The package user must be root or the Docker socket must be group-accessible; root is the reliable choice.
+- No real DSM here, so installation scripts are only syntax/structure checked locally.
+
+### Environment
+- Go toolchain is user-local; `PATH` must include it for every build shell. Makefile should fail with a clear message when `go` is missing.
+- Presentation/build tools (icons) must be generated with Go/Python stdlib, not ImageMagick (not installed).

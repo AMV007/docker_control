@@ -1,0 +1,131 @@
+# Status
+
+## Current state
+
+Step 1 is next: project skeleton, toolchain and build/test/lint pipeline. No application code yet; docs describe the agreed scope. Tests: 0.
+
+## Implementation plan
+
+- [ ] 1. Project skeleton, toolchain and app shell
+  - **Goal:** a building repository with Go backend, React frontend, embedded placeholder UI, and working build/test/lint commands.
+  - **Requirements:** enabler for NFR-6.
+  - **Files:** `Makefile`, `go.mod`, `cmd/dockup/main.go`, `internal/version/`, `web/` (Vite + React + TS), ESLint/Prettier/Vitest/Playwright configs, `.gitignore`, `.editorconfig`.
+  - **Done:** `make tools` verifies or installs a local Go toolchain; `make build` produces `build/dockup` serving the placeholder UI; `make test` runs at least one Go and one Vitest test; `make lint` (go vet, gofmt check, ESLint, tsc) passes.
+
+- [ ] 2. Domain models and persistent store
+  - **Goal:** typed domain and settings with defaults/validation, bbolt persistence with history retention.
+  - **Requirements:** FR-3.4.5, FR-3.6.1 (schema), FR-3.7.4 (persistence), FR-3.8.3.
+  - **Files:** `internal/model/`, `internal/store/`, unit tests.
+  - **Done:** models for Container, Policy, Settings, HistoryEntry, Run, CheckResult; store CRUD in transactions; history pruning to 1000; DB file created 0600; tests cover defaults, validation, retention and reopen-after-restart.
+
+- [ ] 3. Docker engine adapter and fake engine
+  - **Goal:** narrow Docker interface with a real SDK adapter and an in-memory fake, plus image reference parsing.
+  - **Requirements:** FR-3.1.1, FR-3.1.2 (data), FR-3.3.3 (inspect inputs), FR-3.3.7 (detection).
+  - **Files:** `internal/docker/` (interface, refs, client), `internal/docker/fake/`, tests.
+  - **Done:** list/inspect/pull/create/start/stop/remove/rename/wait operations; ref parsing tests (Docker Hub normalization, tags, digests, private hosts); fake engine seeded with standalone, compose, pinned and unsafe containers; adapter mapping tests.
+
+- [ ] 4. Recreate planner and update pipeline
+  - **Goal:** pure `ContainerJSON → CreateSpec` planner and the update pipeline with health verification and rollback.
+  - **Requirements:** FR-3.2.3, FR-3.3.1–FR-3.3.7, FR-3.6.1.
+  - **Files:** `internal/updater/planner.go`, `pipeline.go`, `health.go`, fixtures + tests.
+  - **Done:** planner tests for env, mounts, anonymous volumes, multiple networks, static IPs, ports, capabilities, labels and compose labels; pipeline tests for success, already-up-to-date, pull failure (container untouched), unhealthy rollback, rollback failure, stopped container, auto-remove refusal; history and progress events written.
+
+- [ ] 5. Registry update checker
+  - **Goal:** manifest digest checks without pulling layers, with per-registry auth and precise error classes.
+  - **Requirements:** FR-3.1.5, FR-3.2.1–FR-3.2.5.
+  - **Files:** `internal/registry/`, tests with `go-containerregistry` in-memory registry.
+  - **Done:** up-to-date/available/unauthorized/not-found/network results; digest-pinned and local-image handling; Docker Hub/GHCR/private host auth resolution; credential masking; tests green.
+
+- [ ] 6. Scheduler
+  - **Goal:** interval/daily schedule with maintenance window, deferral, missed-run handling and persistence.
+  - **Requirements:** FR-3.4.1–FR-3.4.5.
+  - **Files:** `internal/scheduler/`, tests with injectable clock.
+  - **Done:** pure next-run computation and window math (including cross-midnight) covered by table tests; ticker triggers the run callback; disabled scheduler and manual bypass behave as specified; state survives restart.
+
+- [ ] 7. Notifiers
+  - **Goal:** DSM, Telegram and webhook delivery with event selection and failure isolation.
+  - **Requirements:** FR-3.5.1–FR-3.5.5.
+  - **Files:** `internal/notify/`, tests.
+  - **Done:** event formatter; DSM availability detection and exec via a fake runner; Telegram and webhook against `httptest` (success, non-2xx, secret header); channel failures logged without affecting history; tests green.
+
+- [ ] 8. Auth and session API
+  - **Goal:** first-run setup, login, logout, password change, session cookies, rate limiting and CSRF middleware.
+  - **Requirements:** FR-3.7.1–FR-3.7.3.
+  - **Files:** `internal/auth/`, `internal/httpapi/auth.go`, `internal/httpapi/middleware.go`, tests.
+  - **Done:** setup allowed once; bcrypt hashes; 30-day signed HttpOnly cookie; logout and password change invalidate sessions; 5 failures/minute rate limit; mutations rejected without session, origin or `X-DockUp-Request`; handler tests green.
+
+- [ ] 9. Core REST API
+  - **Goal:** containers, overview, settings, history and registry test endpoints over the fake engine.
+  - **Requirements:** FR-3.1.1, FR-3.1.4, FR-3.1.5, FR-3.2.1, FR-3.2.2, FR-3.2.4, FR-3.3.1 (endpoint), FR-3.4.4 (controls), FR-3.6.2, FR-3.7.4.
+  - **Files:** `internal/httpapi/` handlers and routes, tests.
+  - **Done:** all non-run endpoints implemented with strict JSON, validation errors and stable error format; secrets masked; settings PUT preserves blank secrets; tests cover success and error paths.
+
+- [ ] 10. Run manager, progress and SSE
+  - **Goal:** serialized check/update runs with progress snapshots and live SSE streaming.
+  - **Requirements:** FR-3.2.2, FR-3.3.2, FR-3.3.8, FR-3.4.4.
+  - **Files:** `internal/run/`, `internal/httpapi/runs.go`, SSE handler, tests.
+  - **Done:** one run at a time (409 otherwise); run IDs; check/update/update-all/run-now wired to the pipeline; snapshot endpoint; SSE emits progress and survives reconnect; tests green.
+
+- [ ] 11. Frontend foundation and auth screens
+  - **Goal:** app shell, design tokens/themes, routing, API client and Setup/Login flows.
+  - **Requirements:** FR-3.7.1, FR-3.7.2, FR-3.7.5 (theme base), NFR-7 (base).
+  - **Files:** `web/src/app`, `components`, `api`, `screens/Setup.tsx`, `screens/Login.tsx`, tests.
+  - **Done:** setup → containers and login → containers work against the fake engine; logout; light/dark/system theme persisted; base components (button, field, toggle, badge, dialog, toast); component tests green.
+
+- [ ] 12. Containers screen
+  - **Goal:** the main dashboard with summary, list, policies, checks, updates and live progress.
+  - **Requirements:** FR-3.1.1–FR-3.1.3, FR-3.1.5, FR-3.2.1, FR-3.2.2, FR-3.2.5, FR-3.3.1, FR-3.3.7, FR-3.3.8, FR-3.4.4.
+  - **Files:** `web/src/screens/Containers.tsx` + components/hooks, tests.
+  - **Done:** summary cards, search/filters, project grouping, optimistic toggles, check/update with confirmation, unsafe-container messaging, progress drawer with SSE, loading/empty/error states; component tests green and screen verified in the browser.
+
+- [ ] 13. Container details and history screens
+  - **Goal:** inspect details with per-container history and the full history log.
+  - **Requirements:** FR-3.1.4, FR-3.6.1–FR-3.6.3.
+  - **Files:** `web/src/screens/ContainerDetails.tsx`, `History.tsx`, shared components, tests.
+  - **Done:** details panel shows image/digests/state/network/ports/labels and recent history; history supports filters, pagination and entry details; empty states; tests green and verified.
+
+- [ ] 14. Settings screen
+  - **Goal:** schedule, notifications, registries, security and about sections with validation and test buttons.
+  - **Requirements:** FR-3.2.4, FR-3.4.1–FR-3.4.3, FR-3.5.1–FR-3.5.4, FR-3.7.3, FR-3.7.4.
+  - **Files:** `web/src/screens/Settings.tsx` + sections, tests.
+  - **Done:** all fields validate and save without restart; next-run preview; masked secrets with unchanged semantics; DSM/Telegram/webhook/registry test buttons show results; password change and logout-all; about data; tests green.
+
+- [ ] 15. UX polish and accessibility
+  - **Goal:** production-quality states, responsive layout, keyboard access, themes and micro-interactions.
+  - **Requirements:** FR-3.1.5 (error/empty states), FR-3.7.5, NFR-7.
+  - **Files:** `web/src/styles`, shared components, tests.
+  - **Done:** 360/768/1280 px layouts verified with screenshots; table-to-cards behavior; keyboard-only main flows; focus visible; ARIA labels; contrast AA; skeletons, toasts, confirmations and empty states consistent; tests green.
+
+- [ ] 16. Demo mode and full Playwright E2E
+  - **Goal:** deterministic seeded demo and end-to-end coverage of the main flows; real-Docker E2E script.
+  - **Requirements:** FR-3.8.5, NFR-6, acceptance scenarios of FR-3.1–FR-3.7.
+  - **Files:** `internal/docker/fake/seed.go`, `web/playwright/`, `playwright.config.ts`, `scripts/e2e-docker.sh`.
+  - **Done:** `--fake-engine` seeds a realistic dataset and UI shows the demo banner; `make e2e` passes setup, login, list, toggle, check, update, rollback, history, settings, theme and mobile scenarios; real-Docker script documented and syntax-checked.
+
+- [ ] 17. SPK packaging
+  - **Goal:** installable DSM 7.2 x86_64 package with proper lifecycle scripts, icons and DSM main-menu entry.
+  - **Requirements:** FR-3.8.1–FR-3.8.4, NFR-1 (service hardening).
+  - **Files:** `packaging/` (INFO, privilege, scripts, ui, icons, `build-spk.sh`, `validate-spk.sh`), Makefile targets, README install section.
+  - **Done:** `make spk` produces `build/dist/dockup-1.0.0-x86_64.spk`; `make validate-spk` checks archive layout, INFO fields, version/arch, executable bits and UI assets; scripts pass `sh -n`; package runs without `--fake-engine`; install/upgrade/uninstall data behavior documented.
+
+- [ ] 18. Final verification and review-fix loop
+  - **Goal:** prove every requirement and fix all findings.
+  - **Requirements:** all FR/NFR.
+  - **Files:** all, docs.
+  - **Done:** requirement coverage matrix checked ID by ID; every acceptance scenario exercised against the fake engine (plus real-Docker script for the user); security audit of auth/CSRF/secrets/logs; `make build test lint e2e spk validate-spk` green; docs match behavior; limitations documented; findings fixed via follow-up substeps; final summary and commit message prepared.
+
+## Backlog
+
+- ARM (armv8/armv7) builds and package variants.
+- Update a whole compose project as one unit with `depends_on` ordering.
+- Optional image pruning and old-layer cleanup.
+- Email and native Slack notifiers.
+- Russian localization.
+- Per-container schedules and update only within per-container windows.
+- Verify DSM main-menu registration and `synodsmnotify` syntax on the user's NAS after the first install.
+- HTTPS/reverse-proxy setup helper for DSM Application Portal.
+- Check-history and lightweight metrics (last check duration, registry latency).
+
+## Journal
+
+- 2026-11-27: Requirements clarified with the user; docs, architecture, screens and 18-step plan created.

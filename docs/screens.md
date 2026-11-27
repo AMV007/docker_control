@@ -1,0 +1,115 @@
+# Screens and Components
+
+Single-page web app served by the DockUp service at `http://<nas>:8099`. English UI. Layout: top bar + content area; 4 main screens plus setup/login overlays.
+
+## Navigation
+
+```mermaid
+flowchart LR
+    S[Setup] -->|password created| C[Containers]
+    L[Login] -->|success| C
+    C <-->|open row| D[Container details]
+    C --> H[History]
+    C --> ST[Settings]
+    H -->|open entry| D
+    D -->|back| C
+    ST -->|logout| L
+    C -->|session expired| L
+```
+
+Global: theme toggle, account menu (change password, logout), "Demo mode" banner when the fake engine is active.
+
+## 1. Setup
+
+First-run screen shown while no admin password exists (FR-3.7.1).
+
+- **Content:** product mark, one-paragraph explanation, password + confirmation fields, strength/validation hint, "Create password" button.
+- **States:** idle; inline validation (too short, mismatch); submitting; server error with retry.
+- **Behavior:** success authenticates the user and goes to Containers; setup is impossible once a password exists (server rejects; UI shows Login).
+
+## 2. Login
+
+Shown when unauthenticated and setup is complete (FR-3.7.2).
+
+- **Content:** password field, "Sign in", rate-limit message, app version.
+- **States:** idle; wrong password; rate-limited with countdown; server error.
+- **Behavior:** success goes to the requested screen or Containers.
+
+## 3. Containers (dashboard)
+
+Main screen (FR-3.1.1–FR-3.1.5, FR-3.2.1–FR-3.2.3, FR-3.3.1, FR-3.3.8, FR-3.4.4).
+
+- **Header:** title, scheduler status chip ("Next run: today 03:00" / "Disabled"), buttons "Check now", "Run now", refresh.
+- **Summary cards:** containers total, enabled, updates available, problems (check failures + failures in last run), last run summary (time + result).
+- **Toolbar:** search input, filter tabs All / Enabled / Updates / Problems, project grouping toggle.
+- **Container list:**
+  - Grouped by project when grouping is on; standalone containers under "Standalone".
+  - Row: name, image:tag, state dot + health, project/service badge, update-status badge, last update, toggle, "Check" and "Update" row actions, overflow with details.
+  - Enabled toggles are optimistic with rollback on API error and a toast.
+  - Update action disabled unless status is `available` or the user confirms a manual pull; confirmation dialog explains the restart.
+  - Unsafe containers (`--rm`, swarm) show an info tooltip and a disabled toggle (FR-3.3.7).
+- **States:** initial loading skeleton; empty (no containers) with a Container Manager hint; Docker unreachable error with retry; check in progress per row; run in progress with a progress drawer.
+- **Progress drawer:** run title, current container and step, per-container result list, live log (SSE), cancel-free design (runs are short), "Close" when finished.
+- **Real-time:** active run updates rows and summary through SSE; reconnects reload run state (FR-3.3.8).
+
+## 4. Container details
+
+Drawer or full-height panel opened from a row (FR-3.1.4, FR-3.3.1, FR-3.6.3).
+
+- **Content:** name, project/service, image:tag, local image ID and digest, remote digest, state, health, restart policy, created, ports, mounts summary, relevant labels, auto-update toggle, actions (Check, Update), recent history (last 5).
+- **States:** loading; inspect error with retry; no history empty state; update confirmation; live progress if an update is running for this container.
+
+## 5. History
+
+Update log (FR-3.6.1, FR-3.6.2).
+
+- **Content:** table (time, container, project, from → to, status, trigger, duration), filters by container and status, pagination, row opens entry details (message, digests, image IDs).
+- **States:** loading; empty ("No updates yet" with a hint to enable containers); error with retry.
+- **Behavior:** live refresh when a run finishes.
+
+## 6. Settings
+
+Tabbed settings page (FR-3.2.4, FR-3.4.1–FR-3.4.3, FR-3.5.1–FR-3.5.4, FR-3.7.3, FR-3.7.4).
+
+### 6.1 Schedule
+- Enable scheduler; mode interval (hours) or daily time; maintenance window start/end with "allow all day"; timezone read-only.
+- Shows next run preview and last run.
+- Validation: interval 1–168, start ≠ end, HH:MM format.
+
+### 6.2 Notifications
+- DSM notifications toggle + availability hint + "Send test".
+- Telegram: token (masked), chat ID, enable, "Send test".
+- Webhook: URL, secret (masked), enable, "Send test", last response status.
+- Event checkboxes: updates installed, failures/rollbacks, check errors.
+- Save applies without restart (FR-3.7.4).
+
+### 6.3 Registries
+- List of registry credentials: host, username, masked password, remove; add form; "Test" per entry.
+- Hint that Docker Hub official images work anonymously.
+
+### 6.4 Security
+- Change password (current + new + confirmation).
+- Session note; logout everywhere (invalidates sessions).
+
+### 6.5 About
+- App version, Docker Engine version/API, data file location, log path, timezone, uptime, link to README install notes.
+
+## 7. Shared components
+
+- App shell: top bar with product mark, primary nav (Containers, History, Settings), scheduler chip, theme toggle, account menu.
+- Status badge and state dot with accessible text labels (not color-only).
+- Toggle switch with label and disabled reason tooltip.
+- Confirm dialog (destructive actions).
+- Toast stack (success, error, info) with auto-dismiss and manual close.
+- Field with inline error, help text and dirty state.
+- Secret input with reveal toggle and "unchanged" placeholder.
+- Skeleton, empty state, error state with retry.
+- Relative time + absolute time tooltip.
+- Theme: light/dark/system, persisted in `localStorage`, follows OS changes.
+
+## 8. Responsive behavior
+
+- ≥1024 px: full table, summary cards in a row.
+- 640–1023 px: two-column cards, condensed table columns.
+- <640 px: rows become cards; toolbar collapses search into a full-width field; nav becomes an icon bar; details panel becomes full-screen.
+- Minimum supported width: 360 px.
