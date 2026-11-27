@@ -2,7 +2,7 @@
 
 ## Current state
 
-Step 2 is done: domain models, settings validation/masking, bbolt persistence with policies, check cache, metadata and history retention. Step 3 (Docker engine adapter and fake engine) is next. Tests: 1 webui + model + store Go suites, 1 Vitest.
+Step 3 is done: Docker Engine adapter, image reference parsing, inspect mapping, health wait logic and an in-memory fake engine. Step 4 (recreate planner and update pipeline) is next. Tests: model, store, docker, fake, webui Go suites, 1 Vitest.
 
 ## Implementation plan
 
@@ -18,7 +18,7 @@ Step 2 is done: domain models, settings validation/masking, bbolt persistence wi
   - **Files:** `internal/model/`, `internal/store/`, unit tests.
   - **Done:** models for Container, Policy, Settings, HistoryEntry, Run, CheckResult; store CRUD in transactions; history pruning to 1000; DB file created 0600; tests cover defaults, validation, retention and reopen-after-restart.
 
-- [ ] 3. Docker engine adapter and fake engine
+- [x] 3. Docker engine adapter and fake engine
   - **Goal:** narrow Docker interface with a real SDK adapter and an in-memory fake, plus image reference parsing.
   - **Requirements:** FR-3.1.1, FR-3.1.2 (data), FR-3.3.3 (inspect inputs), FR-3.3.7 (detection).
   - **Files:** `internal/docker/` (interface, refs, client), `internal/docker/fake/`, tests.
@@ -128,6 +128,7 @@ Step 2 is done: domain models, settings validation/masking, bbolt persistence wi
 
 ## Journal
 
+- 2026-11-27: Step 3 complete — Docker SDK adapter, inspect mapping, image refs, health wait logic, fake engine; tests green.
 - 2026-11-27: Step 2 complete — models, settings validation/masking/secret merge, bbolt store, history pagination and retention; tests green.
 - 2026-11-27: Step 1 complete — Go 1.27.4 installed locally, Vite/React skeleton embedded into the binary, build/test/lint green.
 - 2026-11-27: Requirements clarified with the user; docs, architecture, screens and 18-step plan created.

@@ -54,7 +54,7 @@ Dependency direction: `cmd` → `httpapi`, `run`, `scheduler`; `run` → `update
 
 ## Domain types
 
-- `Container`: ID, name, image reference, tag, state, health, image ID, repo digests, compose project/service, auto-remove, swarm, restart policy, labels subset, created time.
+- `Container`: ID, name, image reference, tag, state, health, image ID, repo digests, compose project/service, restart policy, networks, ports, mounts, auto-remove, swarm, created time.
 - `Policy`: keyed by container name; `AutoUpdate` bool, `Source` (`ui` or `label`), updated time.
 - `Settings`: schedule, maintenance window, health timeout/settle, notifications, registries, retention.
 - `UpdateStatus`: `unknown | up-to-date | available | check-failed | pinned | local`, with remote digest, error, checked time.
@@ -66,9 +66,10 @@ Dependency direction: `cmd` → `httpapi`, `run`, `scheduler`; `run` → `update
 `docker.Engine` is a narrow interface so the updater can be tested without Docker:
 
 ```go
+Info(ctx) (Info, error)
 List(ctx) ([]model.Container, error)
-Inspect(ctx, name) (*types.ContainerJSON, error)
-Pull(ctx, ref string, auth *registry.Auth) (imageID string, err error)
+Inspect(ctx, name) (container.InspectResponse, error)
+Pull(ctx, ref string, credential *model.RegistryCredential) (PullResult, error)
 Create(ctx, spec CreateSpec) (id string, err error)
 Start(ctx, id) error
 Stop(ctx, id, timeout) error
@@ -77,11 +78,13 @@ Rename(ctx, id, name) error
 WaitHealthy(ctx, id, timeout, settle) error
 ```
 
-The real adapter uses `github.com/docker/docker/client` with API negotiation, `ContainerList`, `ContainerInspect`, `ImagePull` (with `RegistryAuth`), `ContainerCreate`, `ContainerStart/Stop/Remove/Rename`. It is the only package that knows Docker SDK types; `CreateSpec` is a domain-owned struct.
+The adapter exposes Docker SDK config types (`container.InspectResponse`, `container.Config`, `container.HostConfig`, `network.NetworkingConfig`) because the recreate planner must reproduce them exactly; Docker SDK types are not a perfect domain model and rewriting every field would risk losing configuration. `CreateSpec` bundles the three config structures and the container name; `PullResult` is domain-owned. The adapter is the only package that talks to the daemon.
+
+`docker.MapInspect` converts an inspect response into `model.Container` (state, health, project labels, restart policy, networks, ports, mounts, unsafe flags). `docker.ParseImageRef` normalizes references (Docker Hub `library/` prefix, tags, digest pinning). `waitForHealth` is a separate pure-ish function with an injectable state reader, so health behavior is unit-tested without a daemon.
 
 ### Recreate planner (pure function)
 
-Input: `types.ContainerJSON` from inspect. Output: `CreateSpec` (Config, HostConfig, NetworkingConfig, name). Rules:
+Input: `container.InspectResponse` from inspect. Output: `CreateSpec` (Config, HostConfig, NetworkingConfig, name). Rules:
 
 - Deep-copy `Config`; keep env, entrypoint, cmd, user, working dir, labels, exposed ports, volumes, healthcheck, stop signal/timeout.
 - Copy `HostConfig` and normalize:
