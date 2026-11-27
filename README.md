@@ -129,6 +129,10 @@ If Container Manager recreates the socket as `root:root` after a reboot, edit th
    /usr/syno/bin/synopkg restart dockup 2>/dev/null || /usr/syno/bin/synopkg start dockup
    ```
 
+### QuickConnect and the Open button
+
+Synology QuickConnect does not proxy third-party package UIs. When DSM is configured for QuickConnect, the Package Center **Open** button can show “this package has no access via QuickConnect” even though DockUp is running. Open `http://<NAS-LAN-IP>:8099` directly from the local network, or use DDNS/VPN/DSM Application Portal for remote access; QuickConnect is not a supported route for this port.
+
 ### Why this cannot be fully automatic
 
 DSM 7 rejects unsigned packages that request `run-as: root`, `join-groupname` for `root`/`administrators`, or a privileged `tool` capability. The Docker socket is `root:root 0660`, so the one-time administrator task is the supported way to grant access without making the package privileged. A fully automatic install requires a Synology-signed package or a separately supplied container image launched with `/var/run/docker.sock` mounted; the current SPK does not do either.
