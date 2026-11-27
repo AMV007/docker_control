@@ -43,7 +43,7 @@ internal/docker/fake/    in-memory engine for tests and --fake-engine
 internal/registry/       manifest digest checks, auth resolution
 internal/updater/        recreate planner (pure), update pipeline, health/rollback
 internal/scheduler/      schedule math, window math, tick loop
-internal/notify/         Notifier interface, DSM/Telegram/webhook, event formatting
+internal/notify/         dispatcher, DSM/Telegram/webhook channels, event formatting
 internal/run/            run manager: serialization, progress events, run state
 internal/httpapi/        routes, handlers, middleware, SSE
 internal/auth/           password hash, sessions, rate limit
@@ -135,6 +135,17 @@ A process-wide mutex prevents concurrent runs; a manual update during an active 
 - Settings are re-read every tick, so enable/disable and schedule edits apply without a restart.
 - Auto-update runs only inside the window; manual "Run now" bypasses the window and does not reset the automatic schedule.
 - State is written only when it changes; a run that finishes persists its completion time and the recomputed next run, so restart never duplicates a finished slot.
+
+## Notifications
+
+- `notify.Dispatcher` reads settings on every event, so channel toggles and credentials apply without a restart.
+- Events: `update-installed`, `update-failed` (including rollbacks), `check-error`; event selection is applied before any channel is contacted. Test messages bypass the selection and the enabled toggle, but still need valid channel settings.
+- `Format` produces one plain-text title/body and a container-name list per event; webhook payload is exactly `{event, title, message, timestamp, containers}` with an RFC3339 timestamp.
+- DSM: `synodsmnotify -c SYNO.SDS.DockUp -t <title> @administrators <body>`; the path is resolved from the known DSM locations, then `PATH`. A missing command records a channel error and never affects the run.
+- Telegram: `POST https://api.telegram.org/bot<token>/sendMessage` with `chat_id`, plain `text` (no parse mode, 4000-rune cap) and `disable_web_page_preview`.
+- Webhook: JSON POST; `X-DockUp-Secret` is added only when configured. Non-2xx status is an error; the response body is not included in errors.
+- Each delivery has a 15 s timeout, runs sequentially, and failures are logged and kept in an in-memory per-channel status (`ok`, `error`, `lastAttempt`). They are never returned to the updater.
+- Telegram tokens, webhook secrets and webhook URL queries/userinfo are redacted from errors before logging or status storage.
 
 ## Run manager and API
 

@@ -2,7 +2,7 @@
 
 ## Current state
 
-Step 6 is done: interval/daily schedule, maintenance windows (including cross-midnight), missed-run deferral and persisted scheduler state. Step 7 (notifiers) is next. Tests: model, store, docker, fake, updater, registry, scheduler, webui Go suites, 1 Vitest.
+Step 7 is done: DSM, Telegram and webhook delivery with event selection, test messages, per-channel status and secret redaction. Step 8 (auth) is next. Tests: model, store, docker, fake, updater, registry, scheduler, notify, webui Go suites, 1 Vitest.
 
 ## Implementation plan
 
@@ -42,7 +42,7 @@ Step 6 is done: interval/daily schedule, maintenance windows (including cross-mi
   - **Files:** `internal/scheduler/`, tests with injectable clock.
   - **Done:** pure next-run computation and window math (including cross-midnight) covered by table tests; ticker triggers the run callback; disabled scheduler and manual bypass behave as specified; state survives restart.
 
-- [ ] 7. Notifiers
+- [x] 7. Notifiers
   - **Goal:** DSM, Telegram and webhook delivery with event selection and failure isolation.
   - **Requirements:** FR-3.5.1–FR-3.5.5.
   - **Files:** `internal/notify/`, tests.
@@ -127,6 +127,8 @@ Step 6 is done: interval/daily schedule, maintenance windows (including cross-mi
 - Check-history and lightweight metrics (last check duration, registry latency).
 
 ## Journal
+
+- 2026-11-27: Step 7 complete — event formatting, DSM exec adapter, Telegram bot API and webhook with optional secret header, filtered delivery, 15 s timeouts, channel statuses, token/URL redaction; httptest and fake-exec tests green.
 
 - 2026-11-27: Step 6 complete — pure next-run/window math, 30 s ticker, persisted last/next run and result, next-run reset after a finished run; table and runner tests green.
 

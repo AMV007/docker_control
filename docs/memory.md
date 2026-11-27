@@ -57,7 +57,8 @@
 ### DSM packaging
 - DSM 7 manual install of an unsigned SPK requires the Package Center trust setting to allow any publisher; README must state this.
 - The exact DSM main-menu registration format (`ui/` + `config` vs INFO fields) must be verified against DSM 7 documentation during the packaging step; the app is still reachable directly at port 8099 as a fallback.
-- `synodsmnotify` path and argument syntax differ between DSM versions; verify on DSM 7.2 and treat a missing command as a non-fatal disabled channel.
+- `synodsmnotify` path and argument syntax differ between DSM versions; we use `-c SYNO.SDS.DockUp -t <title> @administrators <message>` and must verify the category and recipient on DSM 7.2. A missing command is a non-fatal channel error.
+- Telegram and webhook errors can contain the request URL, and Telegram URLs contain the bot token. All channel errors pass through explicit redaction before they reach logs or channel status.
 - Package scripts must be POSIX `sh`, executable, and return 0 on success; data under `$SYNOPKG_PKGVAR` survives upgrades and "keep data" uninstalls.
 - The package user must be root or the Docker socket must be group-accessible; root is the reliable choice.
 - No real DSM here, so installation scripts are only syntax/structure checked locally.
