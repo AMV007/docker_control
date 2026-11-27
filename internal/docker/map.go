@@ -15,7 +15,7 @@ import (
 const (
 	LabelComposeProject = "com.docker.compose.project"
 	LabelComposeService = "com.docker.compose.service"
-	LabelAutoUpdate     = "dockup.enable"
+	LabelAutoUpdate     = model.LabelAutoUpdate
 	labelSwarmService   = "com.docker.swarm.service.id"
 	labelSwarmTask      = "com.docker.swarm.task.id"
 )

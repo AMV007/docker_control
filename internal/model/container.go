@@ -71,6 +71,9 @@ type Policy struct {
 	UpdatedAt  time.Time `json:"updatedAt"`
 }
 
+// LabelAutoUpdate is the optional Docker label that enables auto-updates.
+const LabelAutoUpdate = "dockup.enable"
+
 // Policy sources.
 const (
 	PolicySourceUI      = "ui"

@@ -152,3 +152,12 @@ func classifyError(err error, image, registry string) (model.UpdateStatus, strin
 		return model.UpdateCheckFailed, "check image " + image + " in " + registry + ": " + err.Error()
 	}
 }
+
+// CredentialFor returns the configured credential for an image's registry.
+func CredentialFor(image string, credentials []model.RegistryCredential) *model.RegistryCredential {
+	ref, err := docker.ParseImageRef(image)
+	if err != nil {
+		return nil
+	}
+	return findCredential(ref.Registry, credentials)
+}

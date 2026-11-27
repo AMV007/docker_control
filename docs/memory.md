@@ -56,6 +56,14 @@
 - `NextRun` may legitimately return a time in the past (overdue inside the window); the ticker treats `next <= now` as due instead of requiring a future timestamp.
 - Plan mounts combine existing `HostConfig.Mounts` (preserves volume options) with inspect mounts for targets not covered by `Binds`; this is what keeps anonymous volumes alive without duplicating bind mounts.
 
+### Run manager
+- The pipeline rollback uses `context.WithoutCancel` with a 30 s timeout; do not use the canceled run context for cleanup, or shutdown can leave the old container renamed/stopped.
+- `internal/run` owns serialization; the scheduler and HTTP both go through one manager. `StartAndWait` returns an error for start/shutdown/busy/top-level failures; per-container update failures are reported in the summary, not as a start error.
+- `update-all` and `/api/run-now` operate on enabled containers only and update those with `available` status; a single manual update always pulls.
+- Active and finished run snapshots are in memory (last 20); service restart loses them, but persisted history/check state makes the next run recoverable.
+- Notifications are sent after the run is marked finished, so a slow channel does not delay the next run or the HTTP response.
+- The SSE handler sends the current snapshot on subscribe and flushes after each step; test it through `httptest.NewServer`, not a recorder.
+
 ### Compose projects
 - Project containers carry `com.docker.compose.project` / `.service` labels; preserving all labels and the container name keeps them attached to the project after recreation.
 - DockUp never edits compose files; the next `docker compose up` may recreate a container again, which is acceptable.

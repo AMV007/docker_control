@@ -16,6 +16,7 @@ import (
 	"github.com/maxim/dockup/internal/model"
 	"github.com/maxim/dockup/internal/notify"
 	"github.com/maxim/dockup/internal/registry"
+	runmgr "github.com/maxim/dockup/internal/run"
 	"github.com/maxim/dockup/internal/store"
 )
 
@@ -30,6 +31,8 @@ type Config struct {
 	Engine        docker.Engine
 	Notifier      *notify.Dispatcher
 	RegistryCheck RegistryCheckFunc
+	Runs          *runmgr.Manager
+	Shutdown      <-chan struct{}
 	Logger        *slog.Logger
 	Version       string
 	Demo          bool
@@ -87,6 +90,13 @@ func (s *Server) Handler(fallback http.Handler) http.Handler {
 	mux.Handle("PUT /api/settings", s.authenticated(s.mutation(http.HandlerFunc(s.handleSaveSettings))))
 	mux.Handle("POST /api/settings/test/{channel}", s.authenticated(s.mutation(http.HandlerFunc(s.handleNotificationTest))))
 	mux.Handle("POST /api/registries/test", s.authenticated(s.mutation(http.HandlerFunc(s.handleRegistryTest))))
+	mux.Handle("POST /api/containers/{name}/check", s.authenticated(s.mutation(http.HandlerFunc(s.handleCheckContainer))))
+	mux.Handle("POST /api/containers/{name}/update", s.authenticated(s.mutation(http.HandlerFunc(s.handleUpdateContainer))))
+	mux.Handle("POST /api/check", s.authenticated(s.mutation(http.HandlerFunc(s.handleCheckAll))))
+	mux.Handle("POST /api/update-all", s.authenticated(s.mutation(http.HandlerFunc(s.handleUpdateAll))))
+	mux.Handle("POST /api/run-now", s.authenticated(s.mutation(http.HandlerFunc(s.handleRunNow))))
+	mux.Handle("GET /api/runs/{id}", s.authenticated(http.HandlerFunc(s.handleRun)))
+	mux.Handle("GET /api/events", s.authenticated(http.HandlerFunc(s.handleEvents)))
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "not found", nil)
 	})

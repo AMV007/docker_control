@@ -2,7 +2,7 @@
 
 ## Current state
 
-Step 9 is done: overview, containers/detail/policy, settings with secret merging, history and registry/notification test endpoints over the fake engine. Step 10 (run manager, progress, SSE) is next. Tests: model, store, docker, fake, updater, registry, scheduler, notify, auth, httpapi, webui Go suites, 1 Vitest.
+Step 10 is done: serialized check/update/check-update runs, live snapshots over SSE, HTTP start/status endpoints, and scheduler wiring. Step 11 (frontend foundation and auth screens) is next. Tests: model, store, docker, fake, updater, registry, scheduler, notify, auth, run, httpapi, webui Go suites, 1 Vitest.
 
 ## Implementation plan
 
@@ -60,7 +60,7 @@ Step 9 is done: overview, containers/detail/policy, settings with secret merging
   - **Files:** `internal/httpapi/` handlers and routes, tests.
   - **Done:** all non-run endpoints implemented with strict JSON, validation errors and stable error format; secrets masked; settings PUT preserves blank secrets; tests cover success and error paths.
 
-- [ ] 10. Run manager, progress and SSE
+- [x] 10. Run manager, progress and SSE
   - **Goal:** serialized check/update runs with progress snapshots and live SSE streaming.
   - **Requirements:** FR-3.2.2, FR-3.3.2, FR-3.3.8, FR-3.4.4.
   - **Files:** `internal/run/`, `internal/httpapi/runs.go`, SSE handler, tests.
@@ -128,6 +128,7 @@ Step 9 is done: overview, containers/detail/policy, settings with secret merging
 
 ## Journal
 
+- 2026-11-27: Step 10 complete — one serialized run at a time, run IDs and 20-run retention, check/update/update-all/run-now endpoints, per-container steps and summaries, SSE snapshots with heartbeat, post-update check refresh, installed/failed/check-error notifications, graceful shutdown with detached rollback; scheduler and HTTP SSE tests green.
 - 2026-11-27: Step 9 complete — overview counts and Docker status, authenticated container list/detail and UI/label policy resolution, masked settings with blank-secret preservation, paginated history, notifier test buttons and registry credential probe; fake-engine API tests green.
 
 - 2026-11-27: Step 8 complete — atomic first-run setup, bcrypt cost 12, HMAC session tokens with epoch invalidation, 5/min per-IP login limiter, HttpOnly/SameSite cookies with HTTPS detection, CSRF middleware, strict JSON bodies; store, manager, limiter and HTTP handler tests green.

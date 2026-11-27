@@ -41,6 +41,7 @@ type RunSummary struct {
 	Checked    int `json:"checked"`
 	Updated    int `json:"updated"`
 	UpToDate   int `json:"upToDate"`
+	Outdated   int `json:"outdated,omitempty"`
 	RolledBack int `json:"rolledBack"`
 	Failed     int `json:"failed"`
 	Skipped    int `json:"skipped"`

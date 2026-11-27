@@ -358,3 +358,70 @@ func hasStep(steps []model.RunStep, step, status string) bool {
 	}
 	return false
 }
+
+type cancelCreateEngine struct {
+	*fake.Engine
+	cancel context.CancelFunc
+}
+
+func (e *cancelCreateEngine) Create(context.Context, docker.CreateSpec) (string, error) {
+	e.cancel()
+	return "", errors.New("create failed after cancel")
+}
+
+func (e *cancelCreateEngine) Stop(ctx context.Context, id string, timeout *int) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return e.Engine.Stop(ctx, id, timeout)
+}
+
+func (e *cancelCreateEngine) Remove(ctx context.Context, id string, volumes bool) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return e.Engine.Remove(ctx, id, volumes)
+}
+
+func (e *cancelCreateEngine) Rename(ctx context.Context, id, name string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return e.Engine.Rename(ctx, id, name)
+}
+
+func (e *cancelCreateEngine) Start(ctx context.Context, id string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return e.Engine.Start(ctx, id)
+}
+
+func TestRollbackSurvivesCanceledContext(t *testing.T) {
+	base := fake.New()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	engine := &cancelCreateEngine{Engine: base, cancel: cancel}
+	st, err := store.Open(filepath.Join(t.TempDir(), "dockup.db"))
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	updater := New(engine, st, logger)
+
+	base.AddContainer(testContainer("web", "nginx:1.27", true), []string{"nginx@" + oldDigest})
+	base.SetPull("nginx:1.27", docker.PullResult{ImageID: "sha256:new", RepoDigests: []string{"nginx@" + newDigest}}, nil)
+
+	entry, err := updater.Update(ctx, "web", Options{Trigger: model.TriggerManual})
+	if err == nil || !strings.Contains(err.Error(), "create failed after cancel") {
+		t.Fatalf("error = %v", err)
+	}
+	if entry.Status != model.HistoryRolledBack {
+		t.Fatalf("status = %q message = %q", entry.Status, entry.Message)
+	}
+	restored, ok := base.Get("web")
+	if !ok || restored.ID != "old-web" || !restored.State.Running {
+		t.Fatalf("restored container = %+v", restored)
+	}
+}

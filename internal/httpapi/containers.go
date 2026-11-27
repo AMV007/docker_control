@@ -3,13 +3,13 @@ package httpapi
 import (
 	"net/http"
 	"regexp"
-	"strings"
 	"time"
 
 	"github.com/docker/docker/errdefs"
 
 	"github.com/maxim/dockup/internal/docker"
 	"github.com/maxim/dockup/internal/model"
+	"github.com/maxim/dockup/internal/policy"
 )
 
 var containerNamePattern = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,254}$`)
@@ -59,7 +59,7 @@ func (s *Server) handleContainers(w http.ResponseWriter, r *http.Request) {
 		containers = make([]model.Container, 0)
 	}
 	for i := range containers {
-		applyPolicy(&containers[i], policies)
+		policy.Apply(&containers[i], policies)
 		if check, ok := checks[containers[i].Name]; ok {
 			containers[i].Check = check
 		}
@@ -102,7 +102,7 @@ func (s *Server) handleContainer(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, "load policies", err)
 		return
 	}
-	applyPolicy(&container, policies)
+	policy.Apply(&container, policies)
 	if check, ok, err := s.cfg.Store.Check(name); err != nil {
 		s.internalError(w, "load check", err)
 		return
@@ -175,36 +175,6 @@ func (s *Server) handlePatchContainer(w http.ResponseWriter, r *http.Request) {
 		Source:     policy.Source,
 		UpdatedAt:  policy.UpdatedAt,
 	})
-}
-
-func applyPolicy(container *model.Container, policies map[string]model.Policy) {
-	if policy, ok := policies[container.Name]; ok {
-		container.AutoUpdate = policy.AutoUpdate
-		container.PolicySource = policy.Source
-	} else {
-		container.AutoUpdate = labelAutoUpdate(container.Labels)
-		if _, ok := container.Labels[docker.LabelAutoUpdate]; ok {
-			container.PolicySource = model.PolicySourceLabel
-		} else {
-			container.PolicySource = model.PolicySourceDefault
-		}
-	}
-	if container.UnsafeReason != "" {
-		container.AutoUpdate = false
-	}
-}
-
-func labelAutoUpdate(labels map[string]string) bool {
-	value, ok := labels[docker.LabelAutoUpdate]
-	if !ok {
-		return false
-	}
-	switch strings.ToLower(strings.TrimSpace(value)) {
-	case "true", "1", "yes", "on":
-		return true
-	default:
-		return false
-	}
 }
 
 func (s *Server) dockerError(w http.ResponseWriter, action string, err error) {

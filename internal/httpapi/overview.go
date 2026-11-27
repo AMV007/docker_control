@@ -6,6 +6,7 @@ import (
 
 	"github.com/maxim/dockup/internal/model"
 	"github.com/maxim/dockup/internal/notify"
+	"github.com/maxim/dockup/internal/policy"
 )
 
 type dockerStatus struct {
@@ -134,7 +135,7 @@ func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
 	response.Counts.Total = len(containers)
 	for i := range containers {
 		container := &containers[i]
-		applyPolicy(container, policies)
+		policy.Apply(container, policies)
 		if check, ok := checks[container.Name]; ok {
 			container.Check = check
 		}

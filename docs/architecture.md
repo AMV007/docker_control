@@ -112,7 +112,7 @@ inspect + build create spec (refuse auto-remove/Swarm/container-network)
   -> write history + emit progress
 ```
 
-A process-wide mutex prevents concurrent runs; a manual update during an active run returns 409. Pull happens before any destructive step, so a pull failure leaves the container untouched. Skipped attempts (already up to date, unsupported container) are recorded in history with status `skipped`. When a rollback itself fails, the returned error includes `rollback failed` and the history entry is `failed`. Old image layers are not pruned (out of scope).
+The run manager serializes all checks and updates; a second start during an active run returns 409. Pull happens before any destructive step, so a pull failure leaves the container untouched. Skipped attempts (already up to date, unsupported container) are recorded in history with status `skipped`. Rollback uses a detached 30 s cleanup context so a canceled service context cannot strand a stopped/renamed container. When a rollback itself fails, the returned error includes `rollback failed` and the history entry is `failed`. Old image layers are not pruned (out of scope).
 
 ## Registry checker
 
@@ -151,6 +151,13 @@ A process-wide mutex prevents concurrent runs; a manual update during an active 
 
 `internal/run` serializes all work, assigns run IDs, records progress, and bridges to SSE subscribers. It survives UI disconnects; state is queryable via `GET /api/runs/{id}`.
 
+- One active run; another start returns 409. Finished runs are kept in memory (last 20), while history and check results are persisted.
+- Kinds: single check, check all enabled, single update, and check-update (all enabled, update only `available`). Manual actions use trigger `manual`; scheduled work uses `schedule`; `/api/run-now` uses `run-now` and bypasses the maintenance window.
+- The scheduler calls `StartAndWait`; HTTP starts return 202 with the initial snapshot. On shutdown the manager rejects new starts, waits up to 35 s for the active run (rollback included), and the scheduler is stopped before the store closes.
+- SSE sends `event: run` with the full current snapshot on start and after every step, plus heartbeat comments, and exits when the service context is canceled so shutdown is not blocked by an open browser stream. A reconnect receives the active snapshot immediately; finished runs are fetched with `GET /api/runs/{id}`.
+- A successful update refreshes the stored check for that container to `up-to-date` with the pulled digest; skipped, failed and rolled-back updates leave the previous check untouched.
+- Installed, failed/rolled-back and check-error events are sent after the run finishes; per-container failures do not abort the remaining containers.
+
 ### REST endpoints
 
 | Method | Path | Purpose |
@@ -167,7 +174,7 @@ A process-wide mutex prevents concurrent runs; a manual update during an active 
 | POST | `/api/containers/{name}/check` | check one |
 | POST | `/api/containers/{name}/update` | update one |
 | POST | `/api/check` | check all enabled |
-| POST | `/api/update-all` | check + update all available |
+| POST | `/api/update-all` | check + update enabled containers with `available` status |
 | POST | `/api/run-now` | full scheduled run now |
 | GET | `/api/runs/{id}` | run snapshot |
 | GET | `/api/events` | SSE stream of run progress |
@@ -179,7 +186,7 @@ A process-wide mutex prevents concurrent runs; a manual update during an active 
 
 All endpoints except `session`, `setup`, `login` and `health` require auth. Mutations require `X-DockUp-Request: 1`, JSON content type and same-origin.
 
-Non-run endpoints are implemented first: overview, containers, settings, history and test endpoints. Run endpoints (`check`, `update`, `update-all`, `run-now`, runs/SSE) arrive with the run manager.
+Run starts return 202, 409 when a run is active, 404 for an unknown container/run, and 400 for a missing/invalid target. `GET /api/events` streams the active run and sends a heartbeat; clients reconnect after drops and reload state from the run snapshot.
 
 - `GET /api/overview` returns version/demo/timezone/uptime/data paths, Docker connectivity and version, counts (total/enabled/updates available/problems), scheduler state, last run summary, and in-memory notification channel status. It stays 200 with `docker.connected=false` plus an error when Docker is down.
 - `GET /api/containers` merges Docker inventory with stored policies, checks and latest history time. Responses use `{"containers":[...]}`; detail uses `{"container":...,"history":[...]}`.

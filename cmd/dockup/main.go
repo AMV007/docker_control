@@ -15,8 +15,13 @@ import (
 	"github.com/maxim/dockup/internal/docker"
 	"github.com/maxim/dockup/internal/docker/fake"
 	"github.com/maxim/dockup/internal/httpapi"
+	"github.com/maxim/dockup/internal/model"
 	"github.com/maxim/dockup/internal/notify"
+	"github.com/maxim/dockup/internal/registry"
+	runmgr "github.com/maxim/dockup/internal/run"
+	"github.com/maxim/dockup/internal/scheduler"
 	"github.com/maxim/dockup/internal/store"
+	"github.com/maxim/dockup/internal/updater"
 	"github.com/maxim/dockup/internal/version"
 	"github.com/maxim/dockup/internal/webui"
 )
@@ -44,6 +49,9 @@ func run() error {
 
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	slog.SetDefault(logger)
+
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
 
 	if *fakeEngine {
 		logger.Info("demo mode enabled", "engine", "fake")
@@ -78,11 +86,34 @@ func run() error {
 	if !*fakeEngine {
 		logPath = "/var/packages/dockup/var/dockup.log"
 	}
+	dispatcher := notify.New(db.Settings, logger)
+	runs := runmgr.New(runmgr.Config{
+		Engine:   engine,
+		Store:    db,
+		Updater:  updater.New(engine, db, logger),
+		Checker:  registry.NewChecker(logger).Check,
+		Notifier: dispatcher,
+		Logger:   logger,
+		Context:  ctx,
+	})
+	sched := scheduler.New(db, func(ctx context.Context, trigger model.Trigger) (model.RunSummary, error) {
+		return runs.StartAndWait(ctx, runmgr.Spec{Kind: model.RunCheckUpdate, Trigger: trigger})
+	}, logger)
+	schedulerDone := make(chan struct{})
+	go func() {
+		defer close(schedulerDone)
+		if err := sched.Run(ctx); err != nil && ctx.Err() == nil {
+			logger.Error("scheduler stopped", "error", err)
+		}
+	}()
+
 	api := httpapi.New(httpapi.Config{
 		Auth:     auth.New(db),
 		Store:    db,
 		Engine:   engine,
-		Notifier: notify.New(db.Settings, logger),
+		Notifier: dispatcher,
+		Runs:     runs,
+		Shutdown: ctx.Done(),
 		Logger:   logger,
 		Version:  version.Version,
 		Demo:     *fakeEngine,
@@ -95,9 +126,6 @@ func run() error {
 		Handler:           api.Handler(webui.Handler()),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
-
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
 
 	errCh := make(chan error, 1)
 	go func() {
@@ -113,8 +141,19 @@ func run() error {
 	case <-ctx.Done():
 	}
 
+	logger.Info("shutting down")
+	runCtx, cancelRuns := context.WithTimeout(context.Background(), 35*time.Second)
+	defer cancelRuns()
+	if err := runs.Shutdown(runCtx); err != nil {
+		logger.Warn("run did not stop cleanly", "error", err)
+	}
+	select {
+	case <-schedulerDone:
+	case <-time.After(5 * time.Second):
+		logger.Warn("scheduler did not stop cleanly")
+	}
+
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	logger.Info("shutting down")
 	return server.Shutdown(shutdownCtx)
 }

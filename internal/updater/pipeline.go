@@ -276,6 +276,10 @@ func (u *Updater) rollback(
 	running bool,
 	disconnected []string,
 ) error {
+	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	defer cancel()
+	ctx = cleanupCtx
+
 	var errs []error
 
 	if newID != "" {
