@@ -127,6 +127,15 @@ export function shortDateTime(value?: string | null, timeZone?: string | null): 
   return date.toLocaleString('en', options)
 }
 
+
+export function shortDigest(value?: string | null, length = 12): string {
+  if (!value) {
+    return '—'
+  }
+  const digest = value.includes(':') ? value.split(':').at(-1) ?? value : value
+  return digest.length > length + 2 ? `${digest.slice(0, length)}…` : digest
+}
+
 export function formatRunSummary(summary?: RunSummary): string {
   if (!summary) {
     return 'No results yet'

@@ -2,7 +2,7 @@
 
 ## Current state
 
-Step 12 is done, including the review-fix pass: the containers dashboard with summary cards, search/filter/grouping, optimistic policy toggles, checked and manual updates, unsafe-container messaging, SSE progress drawer and responsive states. The review fixes add general last-run persistence, NAS-timezone display, visible local/failed check details, SSE 404 recovery, request-race protection and scoped overview failures. Step 13 (container details and history screens) is next. Tests: model, store, docker, fake, updater, registry, scheduler, notify, auth, run, httpapi, webui Go suites, 40 Vitest.
+Step 13 is done: container details open from a dashboard row as a full-height panel with fresh inspect data and recent history; History has container/status filters, 20-entry pagination, entry details and SSE-driven refresh. Step 14 (settings screen) is next. Tests: model, store, docker, fake, updater, registry, scheduler, notify, auth, run, httpapi, webui Go suites, 50 Vitest.
 
 ## Implementation plan
 
@@ -78,11 +78,11 @@ Step 12 is done, including the review-fix pass: the containers dashboard with su
   - **Files:** `web/src/screens/Containers.tsx`, `components/containers/`, `hooks/`, tests.
   - **Done:** summary cards, search/filters, project grouping, optimistic toggles with rollback, check/update with confirmation, unsafe-container messaging, progress drawer with SSE and reconnect, loading/empty/error/table-to-card states. Review fixes: last-run persistence, NAS timezone, local/failed check detail, SSE lost-run recovery, overlapping reload protection, distinct problem counts, overview scoped warning, health/retry/accessibility polish. 16 dashboard tests green, all 40 Vitest green, browser verified with mocked inventory plus a live fake-engine run.
 
-- [ ] 13. Container details and history screens
+- [x] 13. Container details and history screens
   - **Goal:** inspect details with per-container history and the full history log.
   - **Requirements:** FR-3.1.4, FR-3.6.1–FR-3.6.3.
   - **Files:** `web/src/screens/ContainerDetails.tsx`, `History.tsx`, shared components, tests.
-  - **Done:** details panel shows image/digests/state/network/ports/labels and recent history; history supports filters, pagination and entry details; empty states; tests green and verified.
+  - **Done:** dashboard rows open a full-height details panel with fresh inspect data, local/remote digests, state, networks/ports/mounts, labels, policy toggle, actions and the last 5 history entries; History supports container/status filters, 20-entry pagination, entry details and SSE-driven refresh; loading/error/empty states; 10 new tests, all 50 Vitest green; browser-verified with mocked inventory at desktop, tablet and mobile widths.
 
 - [ ] 14. Settings screen
   - **Goal:** schedule, notifications, registries, security and about sections with validation and test buttons.
@@ -128,6 +128,7 @@ Step 12 is done, including the review-fix pass: the containers dashboard with su
 
 ## Journal
 
+- 2026-11-27: Step 13 complete — full-height container details panel with fresh inspect data, policy/actions and recent history; History route with container/status filters, pagination, entry details and live refresh; 50 Vitest tests green.
 - 2026-11-27: Step 12 review fixes — general last-run persistence and distinct problem counts, NAS timezone formatting, local/failed check errors with timestamps, SSE 404 recovery, overlapping-reload protection, scoped overview errors, shared summary formatting, neutral badge tones, health/retry/accessibility polish; 40 Vitest and all Go tests green.
 - 2026-11-27: Step 11 complete — React Router shell with guarded routes, session bootstrap, setup/login/logout, safe post-login redirects, rate-limit countdown, persisted light/dark/system themes with OS tracking, typed fetch client with CSRF handling, accessible base components; 20 Vitest tests green.
 - 2026-11-27: Step 10 complete — one serialized run at a time, run IDs and 20-run retention, check/update/update-all/run-now endpoints, per-container steps and summaries, SSE snapshots with heartbeat, post-update check refresh, installed/failed/check-error notifications, graceful shutdown with detached rollback; scheduler and HTTP SSE tests green.

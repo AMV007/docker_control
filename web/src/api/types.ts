@@ -69,6 +69,11 @@ export interface ContainersResponse {
   containers: Container[]
 }
 
+export interface ContainerDetailResponse {
+  container: Container
+  history: HistoryEntry[]
+}
+
 export interface PolicyResponse {
   autoUpdate: boolean
   source: PolicySource
@@ -95,11 +100,38 @@ export interface RunStep {
 
 export type RunKind = 'check' | 'update' | 'check-update'
 export type RunState = 'running' | 'finished' | 'failed'
+export type Trigger = 'manual' | 'schedule' | 'update-all' | 'run-now'
+export type HistoryStatus = 'success' | 'rolled_back' | 'failed' | 'skipped'
+
+export interface HistoryEntry {
+  id: number
+  container: string
+  project?: string
+  image: string
+  fromDigest?: string
+  toDigest?: string
+  fromImageId?: string
+  toImageId?: string
+  status: HistoryStatus
+  trigger: Trigger
+  startedAt: string
+  finishedAt: string
+  durationMs: number
+  message?: string
+  runId?: string
+}
+
+export interface HistoryResponse {
+  entries: HistoryEntry[]
+  total: number
+  limit: number
+  offset: number
+}
 
 export interface RunSnapshot {
   id: string
   kind: RunKind
-  trigger: string
+  trigger: Trigger
   state: RunState
   startedAt: string
   finishedAt?: string
@@ -111,7 +143,7 @@ export interface RunSnapshot {
 export interface LastRun {
   at: string
   kind: RunKind
-  trigger: string
+  trigger: Trigger
   result: string
   summary: RunSummary
   problems?: string[]

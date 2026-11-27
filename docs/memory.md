@@ -92,6 +92,13 @@
 - The account name is hidden at mobile widths; keep an explicit `aria-label` on the account trigger so its accessible name survives.
 - Playwright artifacts under `.playwright-mcp/` are local only and must stay untracked.
 
+### Details and history
+- `Dialog` has a `panel` variant: it renders a full-height right-side panel with a scrollable body and reuses the existing focus trap, Escape handling and body scroll lock. The mobile overrides live at the end of `app.css`; keep them after the generic dialog rules or the bottom-sheet styles win.
+- Container details are fetched fresh from `GET /api/containers/{name}` every time the panel opens and again when `run.finishedAt` changes. The API returns up to 10 history entries; the panel shows the newest 5. Do not reuse the dashboard row object for the inspect fields.
+- The dashboard row opens details from either the name button or a non-interactive row click. Interactive descendants (`button`, `a`, `input`, `label`) must keep their own actions.
+- The history table uses `du-table du-history-table`; the shared responsive rules hide column 4, so the history-specific overrides at 900 px and 760 px keep the status column visible. Mobile data labels use the same `td::before` pattern as the dashboard.
+- `HistoryScreen` requests 20 entries with `container` and `status` query parameters, keeps the page on SSE finish, and builds container options from live inventory plus the current page so removed containers remain selectable.
+
 ### Frontend dashboard
 - The dashboard loads overview and containers with `Promise.allSettled`. A failed overview keeps the container list and shows a scoped warning; a failed containers request is the screen error. Unchecked containers are normalized to `unknown` by the API, and the hook keeps a defensive fallback for partial or older responses.
 - `useDashboardData` uses a request sequence ref, so only the newest overlapping initial/reload/finish request can update state.

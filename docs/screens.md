@@ -56,16 +56,16 @@ Main screen (FR-3.1.1–FR-3.1.5, FR-3.2.1–FR-3.2.3, FR-3.3.1, FR-3.3.8, FR-3.
 
 Drawer or full-height panel opened from a row (FR-3.1.4, FR-3.3.1, FR-3.6.3).
 
-- **Content:** name, project/service, image:tag, local image ID and digest, remote digest, state, health, restart policy, created, ports, mounts summary, relevant labels, auto-update toggle, actions (Check, Update), recent history (last 5).
+- **Content:** name, project/service, image:tag, local image ID and digest, remote digest, state, health, restart policy, created, networks, ports, mounts summary, relevant labels, auto-update toggle, actions (Check, Update), recent history (last 5). The panel opens from the container name or row and fetches a fresh inspect response.
 - **States:** loading; inspect error with retry; no history empty state; update confirmation; live progress if an update is running for this container.
 
 ## 5. History
 
 Update log (FR-3.6.1, FR-3.6.2).
 
-- **Content:** table (time, container, project, from → to, status, trigger, duration), filters by container and status, pagination, row opens entry details (message, digests, image IDs).
+- **Content:** table (time, container, project, from → to, status, trigger, duration), filters by container and status, 20-entry pagination, row opens entry details (message, digests, image IDs).
 - **States:** loading; empty ("No updates yet" with a hint to enable containers); error with retry.
-- **Behavior:** live refresh when a run finishes.
+- **Behavior:** live refresh when a run finishes; the current filter and page are preserved.
 
 ## 6. Settings
 

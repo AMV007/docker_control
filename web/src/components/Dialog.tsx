@@ -1,18 +1,28 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
+import { cx } from '../lib/classNames'
+
 interface DialogProps {
   open: boolean
   title: string
   onClose: () => void
   children: ReactNode
   footer?: ReactNode
+  variant?: 'dialog' | 'panel'
 }
 
 const FOCUSABLE =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
-export function Dialog({ open, title, onClose, children, footer }: DialogProps) {
+export function Dialog({
+  open,
+  title,
+  onClose,
+  children,
+  footer,
+  variant = 'dialog',
+}: DialogProps) {
   const titleId = useId()
   const dialogRef = useRef<HTMLDivElement>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
@@ -70,7 +80,7 @@ export function Dialog({ open, title, onClose, children, footer }: DialogProps) 
 
   return createPortal(
     <div
-      className="du-dialog-backdrop"
+      className={cx('du-dialog-backdrop', variant === 'panel' && 'du-dialog-backdrop--panel')}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) {
           onClose()
@@ -79,7 +89,7 @@ export function Dialog({ open, title, onClose, children, footer }: DialogProps) 
     >
       <div
         ref={dialogRef}
-        className="du-dialog"
+        className={cx('du-dialog', variant === 'panel' && 'du-dialog--panel')}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}

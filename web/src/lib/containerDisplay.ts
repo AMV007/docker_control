@@ -75,6 +75,21 @@ export function updateStatusDisplay(check: CheckResult): { label: string; tone: 
   return STATUS_DISPLAY[status as UpdateStatus] ?? STATUS_DISPLAY.unknown
 }
 
+export function historyStatusDisplay(status: string): { label: string; tone: BadgeTone } {
+  switch (status) {
+    case 'success':
+      return { label: 'Success', tone: 'success' }
+    case 'rolled_back':
+      return { label: 'Rolled back', tone: 'warning' }
+    case 'failed':
+      return { label: 'Failed', tone: 'danger' }
+    case 'skipped':
+      return { label: 'Skipped', tone: 'neutral' }
+    default:
+      return { label: status || 'Unknown', tone: 'neutral' }
+  }
+}
+
 export function checkError(check: CheckResult): string | null {
   const message = check.error?.trim()
   if (message) {

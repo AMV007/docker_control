@@ -354,6 +354,40 @@
   animation: du-rise-in 160ms ease;
 }
 
+.du-dialog-backdrop--panel {
+  place-items: stretch end;
+  padding: 0;
+}
+
+.du-dialog--panel {
+  display: flex;
+  width: min(720px, 100vw);
+  height: 100%;
+  max-height: none;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 0;
+  animation: du-panel-in 180ms ease;
+}
+
+.du-dialog--panel .du-dialog__header {
+  padding: 22px 24px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.du-dialog--panel .du-dialog__body {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  padding: 18px 24px 26px;
+}
+
+@keyframes du-panel-in {
+  from {
+    transform: translateX(30px);
+  }
+}
+
 .du-dialog__header {
   display: flex;
   align-items: flex-start;

@@ -20,6 +20,7 @@ interface ContainerListProps {
   pending: Set<string>
   activity: Map<string, ContainerActivity>
   busy: boolean
+  onOpen: (container: Container) => void
   onToggle: (container: Container, enabled: boolean) => void
   onCheck: (container: Container) => void
   onUpdate: (container: Container) => void
@@ -88,6 +89,7 @@ export function ContainerList({
   pending,
   activity,
   busy,
+  onOpen,
   onToggle,
   onCheck,
   onUpdate,
@@ -132,10 +134,28 @@ export function ContainerList({
               const lastUpdate = absoluteTime(container.lastUpdateAt)
 
               return (
-                <tr key={container.id || container.name} aria-busy={rowActivity ? true : undefined}>
+                <tr
+                  key={container.id || container.name}
+                  aria-busy={rowActivity ? true : undefined}
+                  className="du-table__row--open"
+                  onClick={(event) => {
+                    const target = event.target as HTMLElement
+                    if (target.closest('button, a, input, label')) {
+                      return
+                    }
+                    onOpen(container)
+                  }}
+                >
                   <td data-label="Container">
                     <div className="du-container-cell">
-                      <div className="du-container-name">{container.name}</div>
+                      <button
+                        type="button"
+                        className="du-container-name du-container-name--button"
+                        aria-label={`Open details for ${container.name}`}
+                        onClick={() => onOpen(container)}
+                      >
+                        {container.name}
+                      </button>
                       <div className="du-container-image" title={container.image}>
                         {container.image}
                       </div>

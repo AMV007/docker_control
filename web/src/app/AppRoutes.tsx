@@ -7,6 +7,7 @@ import { Button } from '../components/Button'
 import { FullPageStatus } from '../components/FullPageStatus'
 import { ComingSoonScreen } from '../screens/ComingSoon'
 import { ContainersScreen } from '../screens/Containers'
+import { HistoryScreen } from '../screens/History'
 import { LoginScreen } from '../screens/Login'
 import { SetupScreen } from '../screens/Setup'
 
@@ -109,15 +110,7 @@ export function AppRoutes() {
       <Route path="/login" element={<LoginGate />} />
       <Route element={<ProtectedLayout />}>
         <Route path="/containers" element={<ContainersScreen />} />
-        <Route
-          path="/history"
-          element={
-            <ComingSoonScreen
-              title="History"
-              description="Every update attempt, with digests, status and duration."
-            />
-          }
-        />
+        <Route path="/history" element={<HistoryScreen />} />
         <Route
           path="/settings"
           element={

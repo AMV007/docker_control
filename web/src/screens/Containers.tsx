@@ -11,6 +11,7 @@ import { ProgressDrawer } from '../components/containers/ProgressDrawer'
 import { SchedulerStatus, SummaryCards } from '../components/containers/SummaryCards'
 import { useDashboardData } from '../hooks/useDashboardData'
 import { useRunStream } from '../hooks/useRunStream'
+import { ContainerDetails } from './ContainerDetails'
 import { containerActivity, updateStatusDisplay } from '../lib/containerDisplay'
 
 type Filter = 'all' | 'enabled' | 'updates' | 'problems'
@@ -174,6 +175,7 @@ export function ContainersScreen() {
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [runNowOpen, setRunNowOpen] = useState(false)
   const [updateTarget, setUpdateTarget] = useState<Container | null>(null)
+  const [detailsName, setDetailsName] = useState<string | null>(null)
 
   const handleRunStarted = useCallback(() => {
     setDrawerOpen(true)
@@ -238,7 +240,7 @@ export function ContainersScreen() {
   )
 
   const togglePolicy = useCallback(
-    async (container: Container, enabled: boolean) => {
+    async (container: Container, enabled: boolean): Promise<boolean> => {
       const name = container.name
       const previous: { autoUpdate: boolean; policySource?: PolicySource } = {
         autoUpdate: container.autoUpdate,
@@ -257,6 +259,7 @@ export function ContainersScreen() {
           message: name,
           tone: 'success',
         })
+        return true
       } catch (cause) {
         updateContainer(name, previous)
         toast({
@@ -264,6 +267,7 @@ export function ContainersScreen() {
           message: actionErrorMessage(cause),
           tone: 'error',
         })
+        return false
       } finally {
         markPending(name, false)
       }
@@ -300,6 +304,27 @@ export function ContainersScreen() {
       setUpdateTarget(null)
     }
   }, [startRun, updateTarget])
+
+  const openDetails = useCallback((container: Container) => {
+    setDetailsName(container.name)
+  }, [])
+
+  const closeDetails = useCallback(() => {
+    setDetailsName(null)
+  }, [])
+
+  const checkFromDetails = useCallback(
+    (container: Container) => {
+      setDetailsName(null)
+      checkContainer(container)
+    },
+    [checkContainer],
+  )
+
+  const updateFromDetails = useCallback((container: Container) => {
+    setDetailsName(null)
+    setUpdateTarget(container)
+  }, [])
 
   const clearFilters = () => {
     setQuery('')
@@ -456,6 +481,7 @@ export function ContainersScreen() {
               activity={activity}
               busy={busy}
               onToggle={(container, enabled) => void togglePolicy(container, enabled)}
+              onOpen={openDetails}
               onCheck={checkContainer}
               onUpdate={setUpdateTarget}
             />
@@ -469,6 +495,19 @@ export function ContainersScreen() {
         connection={connection}
         onClose={() => setDrawerOpen(false)}
       />
+
+      {detailsName ? (
+        <ContainerDetails
+          key={detailsName}
+          name={detailsName}
+          run={run}
+          busy={busy}
+          onClose={closeDetails}
+          onToggle={togglePolicy}
+          onCheck={checkFromDetails}
+          onUpdate={updateFromDetails}
+        />
+      ) : null}
 
       <Dialog
         open={runNowOpen}

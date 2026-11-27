@@ -473,6 +473,35 @@ describe('containers dashboard', () => {
     expect(screen.getByRole('button', { name: 'Check now' })).toBeEnabled()
   })
 
+  it('opens fresh container details from a row', async () => {
+    const container = makeContainer()
+    installDashboard([container], undefined, (url) => {
+      if (url === '/api/containers/web') {
+        return jsonResponse({
+          container: {
+            ...container,
+            restartPolicy: 'unless-stopped',
+            ports: [{ containerPort: 80, hostPort: 8080, protocol: 'tcp' }],
+            mounts: [],
+            labels: { owner: 'ops' },
+          },
+          history: [],
+        })
+      }
+      throw new Error(`unexpected request ${url}`)
+    })
+    mockEventSource()
+
+    renderDashboard()
+    await screen.findByText('web')
+    fireEvent.click(screen.getByRole('button', { name: 'Open details for web' }))
+
+    expect(await screen.findByRole('dialog', { name: 'web' })).toBeInTheDocument()
+    expect(screen.getByText('unless-stopped')).toBeInTheDocument()
+    expect(screen.getByText('8080 → 80/tcp')).toBeInTheDocument()
+    expect(screen.getByText('No updates yet.')).toBeInTheDocument()
+  })
+
   it('confirms a manual update for a container without a known newer image', async () => {
     const container = makeContainer({
       check: { status: 'up-to-date', checkedAt: TIMESTAMP },

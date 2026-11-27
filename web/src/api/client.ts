@@ -1,7 +1,10 @@
 import type {
   ApiErrorBody,
+  ContainerDetailResponse,
   ContainersResponse,
   FieldErrors,
+  HistoryResponse,
+  HistoryStatus,
   Overview,
   PolicyResponse,
   RunSnapshot,
@@ -34,6 +37,13 @@ export class ApiError extends Error {
 
 interface RequestOptions extends Omit<RequestInit, 'body'> {
   body?: unknown
+}
+
+export interface HistoryQuery {
+  container?: string
+  status?: HistoryStatus | ''
+  limit?: number
+  offset?: number
 }
 
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
@@ -105,6 +115,25 @@ export const api = {
   logout: () => request<void>('/logout', { method: 'POST' }),
   overview: () => request<Overview>('/overview'),
   containers: () => request<ContainersResponse>('/containers'),
+  container: (name: string) =>
+    request<ContainerDetailResponse>(`/containers/${encodeURIComponent(name)}`),
+  history: (query: HistoryQuery = {}) => {
+    const params = new URLSearchParams()
+    if (query.container) {
+      params.set('container', query.container)
+    }
+    if (query.status) {
+      params.set('status', query.status)
+    }
+    if (query.limit !== undefined) {
+      params.set('limit', String(query.limit))
+    }
+    if (query.offset !== undefined) {
+      params.set('offset', String(query.offset))
+    }
+    const encoded = params.toString()
+    return request<HistoryResponse>(`/history${encoded ? `?${encoded}` : ''}`)
+  },
   patchPolicy: (name: string, autoUpdate: boolean) =>
     request<PolicyResponse>(`/containers/${encodeURIComponent(name)}`, {
       method: 'PATCH',
