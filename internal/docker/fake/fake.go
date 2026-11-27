@@ -28,25 +28,27 @@ type fakeContainer struct {
 
 // Engine is an in-memory Docker engine for tests and demo mode.
 type Engine struct {
-	mu         sync.Mutex
-	containers map[string]*fakeContainer
-	nextID     int
-	pulls      map[string]PullBehavior
-	pulled     map[string]docker.PullResult
-	createErr  error
-	startErr   error
-	waitErrs   map[string]error
-	calls      []string
-	lastCreate *docker.CreateSpec
+	mu           sync.Mutex
+	containers   map[string]*fakeContainer
+	imageDigests map[string][]string
+	nextID       int
+	pulls        map[string]PullBehavior
+	pulled       map[string]docker.PullResult
+	createErr    error
+	startErr     error
+	waitErrs     map[string]error
+	calls        []string
+	lastCreate   *docker.CreateSpec
 }
 
 // New creates an empty fake engine.
 func New() *Engine {
 	return &Engine{
-		containers: make(map[string]*fakeContainer),
-		pulls:      make(map[string]PullBehavior),
-		pulled:     make(map[string]docker.PullResult),
-		waitErrs:   make(map[string]error),
+		containers:   make(map[string]*fakeContainer),
+		imageDigests: make(map[string][]string),
+		pulls:        make(map[string]PullBehavior),
+		pulled:       make(map[string]docker.PullResult),
+		waitErrs:     make(map[string]error),
 	}
 }
 
@@ -86,6 +88,9 @@ func (e *Engine) AddContainer(inspect container.InspectResponse, repoDigests []s
 	e.containers[name] = &fakeContainer{
 		inspect:     cloneInspect(inspect),
 		repoDigests: append([]string(nil), repoDigests...),
+	}
+	if inspect.Image != "" {
+		e.imageDigests[inspect.Image] = append([]string(nil), repoDigests...)
 	}
 }
 
@@ -214,6 +219,17 @@ func (e *Engine) Inspect(_ context.Context, name string) (container.InspectRespo
 		return container.InspectResponse{}, fmt.Errorf("container %q not found", name)
 	}
 	return cloneInspect(c.inspect), nil
+}
+
+// ImageDigests returns the repository digests recorded for an image.
+func (e *Engine) ImageDigests(_ context.Context, imageID string) ([]string, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	digests, ok := e.imageDigests[imageID]
+	if !ok {
+		return nil, fmt.Errorf("image %q not found", imageID)
+	}
+	return append([]string(nil), digests...), nil
 }
 
 // Pull returns a scripted pull result.
@@ -355,6 +371,34 @@ func (e *Engine) Rename(_ context.Context, id, name string) error {
 	}
 	c.inspect.Name = "/" + name
 	e.containers[name] = c
+	return nil
+}
+
+// DisconnectNetwork removes a container from a fake network.
+func (e *Engine) DisconnectNetwork(_ context.Context, id, networkName string, _ bool) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.calls = append(e.calls, "disconnect:"+id+":"+networkName)
+
+	c := e.find(id)
+	if c == nil {
+		return fmt.Errorf("container %q not found", id)
+	}
+	delete(c.inspect.NetworkSettings.Networks, networkName)
+	return nil
+}
+
+// ConnectNetwork attaches a container to a fake network.
+func (e *Engine) ConnectNetwork(_ context.Context, id, networkName string, endpoint *network.EndpointSettings) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.calls = append(e.calls, "connect:"+id+":"+networkName)
+
+	c := e.find(id)
+	if c == nil {
+		return fmt.Errorf("container %q not found", id)
+	}
+	c.inspect.NetworkSettings.Networks[networkName] = clonePtr(endpoint)
 	return nil
 }
 

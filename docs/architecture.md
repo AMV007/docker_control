@@ -98,19 +98,21 @@ Input: `container.InspectResponse` from inspect. Output: `CreateSpec` (Config, H
 ### Update pipeline
 
 ```
-load policy + inspect
+inspect + build create spec (refuse auto-remove/Swarm/container-network)
+  -> read local repo digests
   -> pull image (auth resolved by registry host)
-  -> if image ID == container Image: finish "up-to-date"
+  -> if image ID == container Image: finish skipped "up to date"
   -> capture desired running state
-  -> stop (if running) + rename old
-  -> create new + start (if running)
+  -> stop (if running) + rename old to <name>-dockup-old-<nanotime>
+  -> disconnect networks where the old container holds a static IP
+  -> create new with original name + start (if it was running)
   -> health check: HEALTHCHECK -> healthy; else running + settle
   -> success: remove old container (keep volumes)
-  -> failure: stop/remove new, rename old back, start old (rollback)
-  -> write history + emit progress + notify
+  -> failure: stop/remove new, reconnect static networks, rename old back, start old
+  -> write history + emit progress
 ```
 
-A process-wide mutex prevents concurrent runs; a manual update during an active run returns 409. Pull happens before any destructive step, so a pull failure leaves the container untouched. Old image layers are not pruned (out of scope).
+A process-wide mutex prevents concurrent runs; a manual update during an active run returns 409. Pull happens before any destructive step, so a pull failure leaves the container untouched. Skipped attempts (already up to date, unsupported container) are recorded in history with status `skipped`. When a rollback itself fails, the returned error includes `rollback failed` and the history entry is `failed`. Old image layers are not pruned (out of scope).
 
 ## Registry checker
 

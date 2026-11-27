@@ -2,7 +2,7 @@
 
 ## Current state
 
-Step 3 is done: Docker Engine adapter, image reference parsing, inspect mapping, health wait logic and an in-memory fake engine. Step 4 (recreate planner and update pipeline) is next. Tests: model, store, docker, fake, webui Go suites, 1 Vitest.
+Step 4 is done: recreate planner, update pipeline with health verification, rollback, static-network handling and history. Step 5 (registry update checker) is next. Tests: model, store, docker, fake, updater, webui Go suites, 1 Vitest.
 
 ## Implementation plan
 
@@ -24,7 +24,7 @@ Step 3 is done: Docker Engine adapter, image reference parsing, inspect mapping,
   - **Files:** `internal/docker/` (interface, refs, client), `internal/docker/fake/`, tests.
   - **Done:** list/inspect/pull/create/start/stop/remove/rename/wait operations; ref parsing tests (Docker Hub normalization, tags, digests, private hosts); fake engine seeded with standalone, compose, pinned and unsafe containers; adapter mapping tests.
 
-- [ ] 4. Recreate planner and update pipeline
+- [x] 4. Recreate planner and update pipeline
   - **Goal:** pure `ContainerJSON → CreateSpec` planner and the update pipeline with health verification and rollback.
   - **Requirements:** FR-3.2.3, FR-3.3.1–FR-3.3.7, FR-3.6.1.
   - **Files:** `internal/updater/planner.go`, `pipeline.go`, `health.go`, fixtures + tests.
@@ -127,6 +127,8 @@ Step 3 is done: Docker Engine adapter, image reference parsing, inspect mapping,
 - Check-history and lightweight metrics (last check duration, registry latency).
 
 ## Journal
+
+- 2026-11-27: Step 4 complete — recreate planner, pipeline, health/rollback, static IP disconnect/reconnect, unsafe container refusal; tests green.
 
 - 2026-11-27: Step 3 complete — Docker SDK adapter, inspect mapping, image refs, health wait logic, fake engine; tests green.
 - 2026-11-27: Step 2 complete — models, settings validation/masking/secret merge, bbolt store, history pagination and retention; tests green.

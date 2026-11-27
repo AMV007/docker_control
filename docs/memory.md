@@ -36,10 +36,14 @@
 - Multi-arch images: Docker's local `RepoDigests` usually contains the index digest, which matches the registry manifest digest; platform-specific digest mismatches are a known edge case.
 - Pulling a mutable tag (`latest`) before comparing image IDs changes the local tag but not the running container; that is safe and is how the updater detects the change.
 - A stopped container with a restart policy stays stopped after an explicit stop, so rename/recreate is safe.
+- Static IP addresses stay reserved by the stopped old container. The updater disconnects the old container from networks that have an `IPAMConfig` address before creating the replacement and reconnects it during rollback.
+- `container:<id>` network mode binds to another container's namespace and cannot survive recreation; the planner refuses it.
 - Docker SDK v28 uses `container.InspectResponse`, `container.ListOptions`, `image.PullOptions`; the old `types.ContainerJSON`/`types.ImagePullOptions` names are gone.
 - `container.InspectResponse` embeds a pointer `*ContainerJSONBase`; accessing promoted fields (`ID`, `Name`, `State`, `HostConfig`) panics when it is nil. `MapInspect` copies the base first.
 - Health checks must treat `State.Restarting` independently of `State.Running`: a crash-looping container can report running=true and restarting=true.
 - The fake engine deep-copies inspect responses through JSON so tests cannot mutate stored state; pull results are only available to `Create` after `Pull` was called, matching real behavior.
+- `go-containerregistry` rejects invalid `sha256:` digests, so tests must use 64-hex-character digests when exercising digest selection.
+- Plan mounts combine existing `HostConfig.Mounts` (preserves volume options) with inspect mounts for targets not covered by `Binds`; this is what keeps anonymous volumes alive without duplicating bind mounts.
 
 ### Compose projects
 - Project containers carry `com.docker.compose.project` / `.service` labels; preserving all labels and the container name keeps them attached to the project after recreation.

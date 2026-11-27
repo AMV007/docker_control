@@ -50,3 +50,32 @@ func ParseImageRef(raw string) (ImageRef, error) {
 func (r ImageRef) String() string {
 	return r.Registry + "/" + r.Repository
 }
+
+// SelectRepoDigest returns the local digest that belongs to the same
+// repository as rawImage, or an empty string when none matches.
+func SelectRepoDigest(digests []string, rawImage string) string {
+	image, err := ParseImageRef(rawImage)
+	if err != nil {
+		return ""
+	}
+	want := normalizeRegistry(image.Registry) + "/" + image.Repository
+	for _, item := range digests {
+		parsed, err := ParseImageRef(item)
+		if err != nil || parsed.Digest == "" {
+			continue
+		}
+		if normalizeRegistry(parsed.Registry)+"/"+parsed.Repository == want {
+			return parsed.Digest
+		}
+	}
+	return ""
+}
+
+func normalizeRegistry(registry string) string {
+	switch registry {
+	case "docker.io", "index.docker.io", "registry-1.docker.io":
+		return "index.docker.io"
+	default:
+		return registry
+	}
+}

@@ -115,7 +115,7 @@ A container that was stopped before the update stays stopped after it; a running
 - **WHEN** a stopped container is updated **THEN** it is recreated with the new image but not started and no health wait is performed
 
 #### FR-3.3.7 Unsafe containers are refused
-Containers with auto-remove (`--rm`) or Swarm service tasks cannot be rolled back and are not updated automatically.
+Containers with auto-remove (`--rm`), Swarm service tasks, or a `container:<id>` network namespace cannot be recreated safely and are not updated automatically.
 - **WHEN** the user enables such a container **THEN** the UI explains why automatic updates are unsupported and keeps the toggle disabled
 
 #### FR-3.3.8 Live progress

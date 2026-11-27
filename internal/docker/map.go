@@ -75,6 +75,12 @@ func MapInspect(inspect container.InspectResponse, repoDigests []string) model.C
 			}
 			out.UnsafeReason += "Auto-remove containers (--rm) cannot be rolled back"
 		}
+		if strings.HasPrefix(string(base.HostConfig.NetworkMode), "container:") {
+			if out.UnsafeReason != "" {
+				out.UnsafeReason += "; "
+			}
+			out.UnsafeReason += "Containers sharing another container network namespace cannot be recreated"
+		}
 	}
 
 	if inspect.NetworkSettings != nil {

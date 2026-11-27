@@ -105,6 +105,12 @@ func TestMapInspectUnsafeContainers(t *testing.T) {
 	if mapped := MapInspect(swarm, nil); mapped.UnsafeReason == "" {
 		t.Fatal("swarm container is not marked unsafe")
 	}
+
+	sharedNamespace := inspectFixture()
+	sharedNamespace.HostConfig.NetworkMode = "container:other"
+	if mapped := MapInspect(sharedNamespace, nil); mapped.UnsafeReason == "" {
+		t.Fatal("container network namespace is not marked unsafe")
+	}
 }
 
 func TestMapInspectPinnedImageAndDefaults(t *testing.T) {

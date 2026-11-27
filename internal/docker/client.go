@@ -12,6 +12,7 @@ import (
 
 	"github.com/docker/docker/api/types/container"
 	"github.com/docker/docker/api/types/image"
+	"github.com/docker/docker/api/types/network"
 	"github.com/docker/docker/api/types/registry"
 	"github.com/docker/docker/client"
 
@@ -110,6 +111,15 @@ func (c *Client) Inspect(ctx context.Context, name string) (container.InspectRes
 		return container.InspectResponse{}, fmt.Errorf("inspect container %q: %w", name, err)
 	}
 	return inspect, nil
+}
+
+// ImageDigests returns the repository digests of a local image.
+func (c *Client) ImageDigests(ctx context.Context, imageID string) ([]string, error) {
+	inspect, err := c.cli.ImageInspect(ctx, imageID)
+	if err != nil {
+		return nil, fmt.Errorf("inspect image %q: %w", imageID, err)
+	}
+	return inspect.RepoDigests, nil
 }
 
 // Pull downloads an image and returns its local ID and repo digests.
@@ -216,6 +226,22 @@ func (c *Client) Remove(ctx context.Context, id string, removeVolumes bool) erro
 func (c *Client) Rename(ctx context.Context, id, name string) error {
 	if err := c.cli.ContainerRename(ctx, id, name); err != nil {
 		return fmt.Errorf("rename container to %q: %w", name, err)
+	}
+	return nil
+}
+
+// DisconnectNetwork removes a container from a network.
+func (c *Client) DisconnectNetwork(ctx context.Context, id, networkName string, force bool) error {
+	if err := c.cli.NetworkDisconnect(ctx, networkName, id, force); err != nil {
+		return fmt.Errorf("disconnect container from network %q: %w", networkName, err)
+	}
+	return nil
+}
+
+// ConnectNetwork attaches a container to a network.
+func (c *Client) ConnectNetwork(ctx context.Context, id, networkName string, endpoint *network.EndpointSettings) error {
+	if err := c.cli.NetworkConnect(ctx, networkName, id, endpoint); err != nil {
+		return fmt.Errorf("connect container to network %q: %w", networkName, err)
 	}
 	return nil
 }
