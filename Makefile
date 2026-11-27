@@ -51,9 +51,9 @@ e2e: build
 
 spk: build
 	@packaging/build-spk.sh
+	@packaging/validate-spk.sh
 
 validate-spk: spk
-	@packaging/validate-spk.sh
 
 dev-api: ensure-embed
 	$(GO) run ./cmd/dockup --fake-engine --port 8099

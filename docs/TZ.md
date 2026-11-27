@@ -252,7 +252,7 @@ The fake engine is available only with an explicit `--fake-engine` flag for deve
 
 ## 5. Out of scope
 
-- DSM 6 and ARM builds (the build script is architecture-parameterized, only x86_64 is shipped).
+- DSM 6 and ARM builds; only the x86_64 SPK is built.
 - Docker Swarm services and tasks.
 - Editing or regenerating compose files; updating a whole project as one unit (project containers are updated individually in v1).
 - Image and volume pruning.

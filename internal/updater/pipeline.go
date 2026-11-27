@@ -64,6 +64,10 @@ func New(engine docker.Engine, history HistoryStore, logger *slog.Logger) *Updat
 // populated, including for skipped and failed attempts.
 func (u *Updater) Update(ctx context.Context, name string, opts Options) (model.HistoryEntry, error) {
 	started := u.now().UTC()
+	log := u.log
+	if opts.RunID != "" {
+		log = log.With("run_id", opts.RunID)
+	}
 	entry := model.HistoryEntry{
 		Container: name,
 		Status:    model.HistoryFailed,
@@ -83,20 +87,20 @@ func (u *Updater) Update(ctx context.Context, name string, opts Options) (model.
 
 		saved, err := u.history.AddHistory(entry)
 		if err != nil {
-			u.log.Error("save update history", "container", entry.Container, "error", err)
+			log.Error("save update history", "container", entry.Container, "error", err)
 			return entry, errors.Join(updateErr, fmt.Errorf("save history: %w", err))
 		}
 		entry.ID = saved.ID
 
 		switch status {
 		case model.HistorySuccess:
-			u.log.Info("container updated", "container", entry.Container, "image", entry.Image)
+			log.Info("container updated", "container", entry.Container, "image", entry.Image)
 		case model.HistoryRolledBack:
-			u.log.Warn("update rolled back", "container", entry.Container, "error", updateErr)
+			log.Warn("update rolled back", "container", entry.Container, "error", updateErr)
 		case model.HistorySkipped:
-			u.log.Info("update skipped", "container", entry.Container, "reason", message)
+			log.Info("update skipped", "container", entry.Container, "reason", message)
 		default:
-			u.log.Error("update failed", "container", entry.Container, "error", updateErr)
+			log.Error("update failed", "container", entry.Container, "error", updateErr)
 		}
 		return entry, updateErr
 	}
@@ -144,7 +148,7 @@ func (u *Updater) Update(ctx context.Context, name string, opts Options) (model.
 
 	entry.FromImageID = inspect.Image
 	if digests, digestErr := u.engine.ImageDigests(ctx, inspect.Image); digestErr != nil {
-		u.log.Warn("read local image digests", "container", entry.Container, "error", digestErr)
+		log.Warn("read local image digests", "container", entry.Container, "error", digestErr)
 	} else {
 		entry.FromDigest = docker.SelectRepoDigest(digests, entry.Image)
 	}
@@ -246,7 +250,7 @@ func (u *Updater) Update(ctx context.Context, name string, opts Options) (model.
 	progress(StepCleanup, "started", "")
 	message := "updated to " + entry.Image
 	if err := u.engine.Remove(ctx, inspect.ID, false); err != nil {
-		u.log.Warn("remove previous container", "container", originalName, "error", err)
+		log.Warn("remove previous container", "container", originalName, "error", err)
 		message += "; previous container could not be removed: " + err.Error()
 	}
 	progress(StepCleanup, "done", "")

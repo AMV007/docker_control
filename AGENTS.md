@@ -26,6 +26,7 @@ Single test examples: `go test ./internal/updater/...`, `npm --prefix web run te
 | Screens, states, flows, requirement mapping | `docs/screens.md` |
 | Layers, modules, DI, data flow, API, storage, packaging, testing | `docs/architecture.md` |
 | Current step, plan, backlog, journal | `docs/STATUS.md` |
+| Requirement coverage and external acceptance | `docs/verification.md` |
 | Environment facts, decisions, gotchas | `docs/memory.md` |
 | Install and dev instructions | `README.md` |
 

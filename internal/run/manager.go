@@ -361,7 +361,7 @@ func (m *Manager) runUpdateOne(ctx context.Context, e *entry, spec Spec, credent
 	m.markUpToDate(entry)
 	results := []containerResult{{Name: entry.Container, Kind: string(model.RunUpdate), Status: string(entry.Status), Message: entry.Message}}
 	if err != nil && entry.Status == model.HistoryFailed {
-		m.log.Warn("manual update failed", "container", entry.Container, "error", err)
+		m.log.Warn("manual update failed", "run_id", e.run.ID, "container", entry.Container, "error", err)
 	}
 	return summary, results, nil
 }
@@ -391,7 +391,7 @@ func (m *Manager) runCheckUpdateAll(ctx context.Context, e *entry, spec Spec, cr
 		m.markUpToDate(entry)
 		results = append(results, containerResult{Name: entry.Container, Kind: string(model.RunUpdate), Status: string(entry.Status), Message: entry.Message})
 		if err != nil && entry.Status == model.HistoryFailed {
-			m.log.Warn("automatic update failed", "container", entry.Container, "error", err)
+			m.log.Warn("automatic update failed", "run_id", e.run.ID, "container", entry.Container, "error", err)
 		}
 	}
 	return summary, results, nil
@@ -424,7 +424,7 @@ func (m *Manager) checkOne(ctx context.Context, e *entry, container model.Contai
 	m.step(e, container.Name, StepCheck, "started", container.Image)
 	result := m.checker(ctx, container.Image, container.RepoDigests, credentials)
 	if err := m.store.SaveCheck(container.Name, result); err != nil {
-		m.log.Error("save check result", "container", container.Name, "error", err)
+		m.log.Error("save check result", "run_id", e.run.ID, "container", container.Name, "error", err)
 	}
 	status := "done"
 	message := string(result.Status)

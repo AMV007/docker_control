@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -58,6 +59,29 @@ func seedContainers(t *testing.T, api *testAPI) {
 	}); err != nil {
 		t.Fatalf("add history: %v", err)
 	}
+}
+
+func TestContainersListWith200Containers(t *testing.T) {
+	api := newTestAPI(t)
+	for i := 0; i < 200; i++ {
+		name := fmt.Sprintf("container-%03d", i)
+		api.engine.AddContainer(fake.SimpleContainer(name, "ghcr.io/acme/app:latest", true), nil)
+	}
+	cookie := api.setup(t)
+
+	started := time.Now()
+	rec := api.request(t, http.MethodGet, "/api/containers", nil, withCookie(cookie))
+	elapsed := time.Since(started)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list: %d %s", rec.Code, rec.Body.String())
+	}
+	if body := decodeBody[containersResponse](t, rec); len(body.Containers) != 200 {
+		t.Fatalf("containers = %d, want 200", len(body.Containers))
+	}
+	if elapsed > 2*time.Second {
+		t.Fatalf("200-container list took %s, want under 2s", elapsed)
+	}
+	t.Logf("200-container list API: %s", elapsed)
 }
 
 func TestContainersAPI(t *testing.T) {

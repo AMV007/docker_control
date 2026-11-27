@@ -1,6 +1,7 @@
 package updater
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -25,13 +26,17 @@ const (
 
 func newHarness(t *testing.T) (*fake.Engine, *store.Store, *Updater) {
 	t.Helper()
+	return newHarnessWithLogger(t, slog.New(slog.NewTextHandler(io.Discard, nil)))
+}
+
+func newHarnessWithLogger(t *testing.T, logger *slog.Logger) (*fake.Engine, *store.Store, *Updater) {
+	t.Helper()
 	engine := fake.New()
 	st, err := store.Open(filepath.Join(t.TempDir(), "dockup.db"))
 	if err != nil {
 		t.Fatalf("open store: %v", err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	return engine, st, New(engine, st, logger)
 }
 
@@ -66,6 +71,26 @@ func callsContainPrefix(calls []string, prefix string) bool {
 		}
 	}
 	return false
+}
+
+func TestUpdateLogsIncludeRunID(t *testing.T) {
+	var logs bytes.Buffer
+	engine, _, updater := newHarnessWithLogger(t, slog.New(slog.NewJSONHandler(&logs, nil)))
+	engine.AddContainer(testContainer("web", "nginx:1.27", true), []string{"nginx@" + oldDigest})
+	engine.SetPull("nginx:1.27", docker.PullResult{
+		ImageID:     "sha256:new",
+		RepoDigests: []string{"nginx@" + newDigest},
+	}, nil)
+
+	if _, err := updater.Update(context.Background(), "web", Options{
+		Trigger: model.TriggerManual,
+		RunID:   "run-log",
+	}); err != nil {
+		t.Fatalf("update: %v", err)
+	}
+	if !strings.Contains(logs.String(), `"run_id":"run-log"`) {
+		t.Fatalf("update logs do not contain run_id: %s", logs.String())
+	}
 }
 
 func TestUpdateSuccess(t *testing.T) {

@@ -36,8 +36,7 @@ flowchart LR
 
 ```
 cmd/dockup/              main, flags, signal handling, wiring
-internal/config/         typed settings, defaults, validation
-internal/model/          domain types: Container, Policy, Settings, HistoryEntry, Run
+internal/model/          domain types, typed settings defaults/validation, Container, Policy, HistoryEntry, Run
 internal/store/          bbolt persistence, migrations, retention
 internal/docker/         Engine interface, Docker SDK adapter, image ref parsing
 internal/docker/fake/    in-memory engine for tests and --fake-engine
@@ -267,7 +266,7 @@ packaging/
 
 ## Testing strategy
 
-- Go unit tests: planner (fixtures of inspect JSON with volumes/networks/ports), scheduler (table-driven clock cases incl. midnight windows), registry (in-memory registry from `go-containerregistry`), auth, store, notifiers (httptest), API handlers (fake engine).
+- Go unit tests: planner (fixtures of inspect JSON with volumes/networks/ports), scheduler (table-driven clock cases incl. midnight windows), registry (in-memory registry from `go-containerregistry`), auth, store, notifiers (httptest), API handlers (fake engine), log rotation and a 200-container list timing check.
 - Fake engine: scripted pull/create/start/health failures to exercise success, up-to-date, rollback, rollback failure, stopped container, unsafe container, compose labels.
 - Frontend: Vitest + Testing Library for auth flows, theme, API/client errors and base components; Playwright E2E in `web/playwright/` (config `web/playwright.config.ts`) against a fresh seeded backend with `--fake-engine`, covering setup, login, list, toggle, check, update, rollback display, history, settings, theme and a 360 px mobile viewport. `make e2e` builds the binary, resets `build/e2e/`, starts the server on 8098, installs Chromium into `E2E_BROWSERS_PATH` when needed and runs the suite serially.
 - SPK: `validate-spk.sh` checks archive layout, executable bits, INFO fields, version consistency, icons, UI/port configuration and the absence of `--fake-engine` in lifecycle scripts; all scripts pass `sh -n`. The lifecycle was also exercised locally with a temporary Docker socket (start, health, crash status, stop, restart).

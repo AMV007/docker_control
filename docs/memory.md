@@ -63,6 +63,7 @@
 ### Run manager
 - The pipeline rollback uses `context.WithoutCancel` with a 30 s timeout; do not use the canceled run context for cleanup, or shutdown can leave the old container renamed/stopped.
 - `internal/run` owns serialization; the scheduler and HTTP both go through one manager. `StartAndWait` returns an error for start/shutdown/busy/top-level failures; per-container update failures are reported in the summary, not as a start error.
+- Run-scoped logs must carry `run_id`: the manager adds it to run start/finish and per-container failure logs, and the updater derives a `log.With("run_id", opts.RunID)` logger from `Options.RunID`. The history API exposes the same ID so UI details map to logs.
 - `update-all` and `/api/run-now` operate on enabled containers only and update those with `available` status; a single manual update always pulls.
 - Active and finished run snapshots are in memory (last 20); service restart loses them, but persisted history/check state makes the next run recoverable.
 - Notifications are sent after the run is marked finished, so a slow channel does not delay the next run or the HTTP response.

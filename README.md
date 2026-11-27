@@ -82,4 +82,4 @@ Package Center can start, stop and report the service. On an upgrade, the databa
 - Bind the port to your LAN only or put DockUp behind the DSM reverse proxy with HTTPS. Do not expose port 8099 to the internet.
 - Secrets (Telegram token, registry passwords, webhook secret) are stored in a 0600 database and never returned by the API.
 
-See [docs/architecture.md](docs/architecture.md) for internals and [docs/TZ.md](docs/TZ.md) for requirements.
+See [docs/architecture.md](docs/architecture.md) for internals, [docs/TZ.md](docs/TZ.md) for requirements and [docs/verification.md](docs/verification.md) for verification evidence and the remaining NAS checks.
