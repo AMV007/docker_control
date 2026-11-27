@@ -3,8 +3,5 @@
     "run-as": "package"
   },
   "username": "sc-dockup",
-  "groupname": "synocommunity",
-  "tool": [
-@TOOL_ENTRIES@
-  ]
+  "groupname": "synocommunity"
 }
