@@ -114,7 +114,7 @@ SSH is not required. DSM's **Task Scheduler** can run the same one-time root set
    synogroup --add docker 2>/dev/null || true
    synogroup --memberadd docker sc-dockup
    chown root:docker /var/run/docker.sock
-   /usr/syno/bin/synopkg restart dockup || synopkg restart dockup
+   /usr/syno/bin/synopkg restart dockup 2>/dev/null || /usr/syno/bin/synopkg start dockup
    ```
 4. Save the task, select it in the task list and click **Run**.
 5. Open DockUp again.
@@ -126,8 +126,12 @@ If Container Manager recreates the socket as `root:root` after a reboot, edit th
    synogroup --add docker 2>/dev/null || true
    synogroup --memberadd docker sc-dockup 2>/dev/null || true
    chown root:docker /var/run/docker.sock
-   /usr/syno/bin/synopkg restart dockup || synopkg restart dockup
+   /usr/syno/bin/synopkg restart dockup 2>/dev/null || /usr/syno/bin/synopkg start dockup
    ```
+
+### Why this cannot be fully automatic
+
+DSM 7 rejects unsigned packages that request `run-as: root`, `join-groupname` for `root`/`administrators`, or a privileged `tool` capability. The Docker socket is `root:root 0660`, so the one-time administrator task is the supported way to grant access without making the package privileged. A fully automatic install requires a Synology-signed package or a separately supplied container image launched with `/var/run/docker.sock` mounted; the current SPK does not do either.
 
 Manual installs do not receive automatic package updates. Install a newer `.spk` over the old one; the database and logs under `/var/packages/dockup/var/` are preserved. The packaged service always starts without `--fake-engine`. Runtime logs are written to `/var/packages/dockup/var/dockup.log` and rotated at 5 MB, keeping three files; the database is `/var/packages/dockup/var/dockup.db`.
 
