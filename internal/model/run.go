@@ -20,6 +20,13 @@ const (
 	RunFailed   RunState = "failed"
 )
 
+// Scheduler run results.
+const (
+	RunResultSuccess             = "success"
+	RunResultCompletedWithErrors = "completed-with-errors"
+	RunResultFailed              = "failed"
+)
+
 // RunStep is one progress event inside a run.
 type RunStep struct {
 	Time      time.Time `json:"time"`

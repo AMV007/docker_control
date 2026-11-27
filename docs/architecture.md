@@ -125,15 +125,16 @@ A process-wide mutex prevents concurrent runs; a manual update during an active 
 
 ## Scheduler
 
-- Tick every 30 s with an injectable clock.
-- Persisted `lastRunAt`, `nextRunAt`, `lastRunSummary`.
-- `ComputeNext(now, settings, lastRun)` is pure and unit-tested:
-  - daily: next HH:MM (today or tomorrow);
-  - interval: lastRun + interval;
-  - window: if the candidate is outside the window, move to the next window start; windows may cross midnight;
-  - missed runs execute at the first tick inside the next window.
-- Auto-update runs only inside the window; manual "Run now" bypasses it.
-- Scheduler calls the same run manager as the UI.
+- Tick every 30 s with an injectable clock; the first tick runs immediately after startup.
+- Persisted in `SchedulerState` (meta bucket): `lastRunAt`, `nextRunAt`, `lastRunSummary`, `lastResult` (`success | completed-with-errors | failed`).
+- `NextRun(now, schedule, lastRun)` and `InWindow(at, schedule)` are pure and unit-tested:
+  - daily: today at HH:MM, or tomorrow when the last run already covered today's slot;
+  - interval: last run + interval, or now when the scheduler never ran;
+  - window: a candidate outside the window moves to the next window start; windows may cross midnight; start is inclusive, end exclusive;
+  - overdue candidates run on the first tick inside the window; if the window has closed, the run moves to the next window start.
+- Settings are re-read every tick, so enable/disable and schedule edits apply without a restart.
+- Auto-update runs only inside the window; manual "Run now" bypasses the window and does not reset the automatic schedule.
+- State is written only when it changes; a run that finishes persists its completion time and the recomputed next run, so restart never duplicates a finished slot.
 
 ## Run manager and API
 

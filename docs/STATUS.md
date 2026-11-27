@@ -2,7 +2,7 @@
 
 ## Current state
 
-Step 5 is done: registry digest checker with auth, Docker Hub normalization and error classification. Step 6 (scheduler) is next. Tests: model, store, docker, fake, updater, registry, webui Go suites, 1 Vitest.
+Step 6 is done: interval/daily schedule, maintenance windows (including cross-midnight), missed-run deferral and persisted scheduler state. Step 7 (notifiers) is next. Tests: model, store, docker, fake, updater, registry, scheduler, webui Go suites, 1 Vitest.
 
 ## Implementation plan
 
@@ -36,7 +36,7 @@ Step 5 is done: registry digest checker with auth, Docker Hub normalization and 
   - **Files:** `internal/registry/`, tests with `go-containerregistry` in-memory registry.
   - **Done:** up-to-date/available/unauthorized/not-found/network results; digest-pinned and local-image handling; Docker Hub/GHCR/private host auth resolution; credential masking; tests green.
 
-- [ ] 6. Scheduler
+- [x] 6. Scheduler
   - **Goal:** interval/daily schedule with maintenance window, deferral, missed-run handling and persistence.
   - **Requirements:** FR-3.4.1–FR-3.4.5.
   - **Files:** `internal/scheduler/`, tests with injectable clock.
@@ -127,6 +127,8 @@ Step 5 is done: registry digest checker with auth, Docker Hub normalization and 
 - Check-history and lightweight metrics (last check duration, registry latency).
 
 ## Journal
+
+- 2026-11-27: Step 6 complete — pure next-run/window math, 30 s ticker, persisted last/next run and result, next-run reset after a finished run; table and runner tests green.
 
 - 2026-11-27: Step 5 complete — manifest digest checks via go-containerregistry, per-registry basic auth, error classification, in-memory registry tests.
 

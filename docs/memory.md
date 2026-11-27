@@ -45,6 +45,8 @@
 - `go-containerregistry` rejects invalid `sha256:` digests, so tests must use 64-hex-character digests when exercising digest selection.
 - `go-containerregistry` uses HTTP for localhost registries and retries a 401 challenge with basic auth, so an `httptest` server wrapping `pkg/registry` is enough to test public and private registry checks.
 - Registry checks return the failure status inside `model.CheckResult` instead of a Go error; the run layer never aborts a batch because one manifest lookup failed.
+- Scheduler math uses naive local wall-clock time via `time.Date`, so DST transitions can shift a window boundary by an hour; accepted for a NAS-local maintenance window.
+- `NextRun` may legitimately return a time in the past (overdue inside the window); the ticker treats `next <= now` as due instead of requiring a future timestamp.
 - Plan mounts combine existing `HostConfig.Mounts` (preserves volume options) with inspect mounts for targets not covered by `Binds`; this is what keeps anonymous volumes alive without duplicating bind mounts.
 
 ### Compose projects
