@@ -112,6 +112,27 @@ func TestContainersAPI(t *testing.T) {
 	}
 }
 
+func TestEmptyStoredCheckStatus(t *testing.T) {
+	api := newTestAPI(t)
+	api.engine.AddContainer(fake.SimpleContainer("db", "postgres:16", true), nil)
+	if err := api.store.SaveCheck("db", model.CheckResult{}); err != nil {
+		t.Fatalf("save check: %v", err)
+	}
+	cookie := api.setup(t)
+
+	rec := api.request(t, http.MethodGet, "/api/containers", nil, withCookie(cookie))
+	body := decodeBody[containersResponse](t, rec)
+	if len(body.Containers) != 1 || body.Containers[0].Check.Status != model.UpdateUnknown {
+		t.Fatalf("list check = %+v", body.Containers)
+	}
+
+	rec = api.request(t, http.MethodGet, "/api/containers/db", nil, withCookie(cookie))
+	detail := decodeBody[containerDetailResponse](t, rec)
+	if detail.Container.Check.Status != model.UpdateUnknown {
+		t.Fatalf("detail check = %+v", detail.Container.Check)
+	}
+}
+
 func TestContainerPolicyAPI(t *testing.T) {
 	api := newTestAPI(t)
 	seedContainers(t, api)
@@ -157,6 +178,16 @@ func TestOverviewAPI(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("save scheduler state: %v", err)
 	}
+	if err := api.store.SaveLastRun(model.LastRun{
+		At:       last,
+		Kind:     model.RunCheckUpdate,
+		Trigger:  model.TriggerSchedule,
+		Result:   model.RunResultCompletedWithErrors,
+		Summary:  model.RunSummary{Checked: 3, Updated: 1, Failed: 1},
+		Problems: []string{"web"},
+	}); err != nil {
+		t.Fatalf("save last run: %v", err)
+	}
 
 	rec := api.request(t, http.MethodGet, "/api/overview", nil, withCookie(cookie))
 	if rec.Code != http.StatusOK {
@@ -172,8 +203,33 @@ func TestOverviewAPI(t *testing.T) {
 	if body.Schedule.NextRunAt == nil || !body.Schedule.NextRunAt.Equal(next) || body.Schedule.LastSummary == nil {
 		t.Fatalf("schedule = %+v", body.Schedule)
 	}
+	if body.LastRun == nil || body.LastRun.Trigger != model.TriggerSchedule || len(body.LastRun.Problems) != 1 {
+		t.Fatalf("last run = %+v", body.LastRun)
+	}
 	if body.Version != "test" || !body.Demo || body.TimeZone != "UTC" {
 		t.Fatalf("overview = %+v", body)
+	}
+}
+
+func TestOverviewProblemsDeduplicate(t *testing.T) {
+	api := newTestAPI(t)
+	seedContainers(t, api)
+	cookie := api.setup(t)
+	if err := api.store.SaveLastRun(model.LastRun{
+		At:       time.Date(2026, 11, 27, 3, 0, 0, 0, time.UTC),
+		Kind:     model.RunCheck,
+		Trigger:  model.TriggerManual,
+		Result:   model.RunResultCompletedWithErrors,
+		Summary:  model.RunSummary{Checked: 3, Failed: 1},
+		Problems: []string{"risky"},
+	}); err != nil {
+		t.Fatalf("save last run: %v", err)
+	}
+
+	rec := api.request(t, http.MethodGet, "/api/overview", nil, withCookie(cookie))
+	body := decodeBody[overviewResponse](t, rec)
+	if body.Counts.Problems != 1 {
+		t.Fatalf("problems = %d, want 1", body.Counts.Problems)
 	}
 }
 

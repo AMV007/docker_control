@@ -67,3 +67,25 @@ type SchedulerState struct {
 	LastSummary *RunSummary `json:"lastSummary,omitempty"`
 	LastResult  string      `json:"lastResult,omitempty"`
 }
+
+// LastRun is the most recent completed run, regardless of trigger.
+type LastRun struct {
+	At       time.Time  `json:"at"`
+	Kind     RunKind    `json:"kind"`
+	Trigger  Trigger    `json:"trigger"`
+	Result   string     `json:"result"`
+	Summary  RunSummary `json:"summary"`
+	Problems []string   `json:"problems,omitempty"`
+}
+
+// RunResultFor maps a finished run to its persisted result label.
+func RunResultFor(summary RunSummary, err error) string {
+	switch {
+	case err != nil:
+		return RunResultFailed
+	case summary.Failed > 0 || summary.RolledBack > 0:
+		return RunResultCompletedWithErrors
+	default:
+		return RunResultSuccess
+	}
+}

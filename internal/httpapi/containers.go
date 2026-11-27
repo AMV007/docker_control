@@ -62,7 +62,7 @@ func (s *Server) handleContainers(w http.ResponseWriter, r *http.Request) {
 		policy.Apply(&containers[i], policies)
 		containers[i].Check.Status = model.UpdateUnknown
 		if check, ok := checks[containers[i].Name]; ok {
-			containers[i].Check = check
+			containers[i].Check = normalizeCheck(check)
 		}
 		if at, ok := latest[containers[i].Name]; ok {
 			finished := at
@@ -109,7 +109,7 @@ func (s *Server) handleContainer(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, "load check", err)
 		return
 	} else if ok {
-		container.Check = check
+		container.Check = normalizeCheck(check)
 	}
 	history, err := s.cfg.Store.HistoryFor(name, 10)
 	if err != nil {
@@ -182,4 +182,11 @@ func (s *Server) handlePatchContainer(w http.ResponseWriter, r *http.Request) {
 func (s *Server) dockerError(w http.ResponseWriter, action string, err error) {
 	s.cfg.Logger.Error(action, "error", err)
 	writeError(w, http.StatusServiceUnavailable, "docker_unavailable", "Docker engine is unavailable", nil)
+}
+
+func normalizeCheck(check model.CheckResult) model.CheckResult {
+	if check.Status == "" {
+		check.Status = model.UpdateUnknown
+	}
+	return check
 }

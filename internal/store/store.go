@@ -26,6 +26,7 @@ const (
 	MetaSessionSecret  = "session_secret"
 	MetaSessionEpoch   = "session_epoch"
 	MetaSchedulerState = "scheduler_state"
+	MetaLastRun        = "last_run"
 	MetaLastRunSummary = "last_run_summary"
 	metaHistorySeq     = "history_seq"
 )

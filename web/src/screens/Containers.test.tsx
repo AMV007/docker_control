@@ -29,6 +29,14 @@ function makeContainer(overrides: Partial<Container> = {}): Container {
 }
 
 function makeOverview(containers: Container[]): Overview {
+  const summary = {
+    checked: containers.length,
+    updated: 1,
+    upToDate: containers.length - 1,
+    rolledBack: 0,
+    failed: 0,
+    skipped: 0,
+  }
   return {
     version: '0.1.0',
     demo: false,
@@ -49,14 +57,14 @@ function makeOverview(containers: Container[]): Overview {
       nextRunAt: '2026-11-28T03:00:00Z',
       lastRunAt: TIMESTAMP,
       lastResult: 'success',
-      lastSummary: {
-        checked: containers.length,
-        updated: 1,
-        upToDate: containers.length - 1,
-        rolledBack: 0,
-        failed: 0,
-        skipped: 0,
-      },
+      lastSummary: summary,
+    },
+    lastRun: {
+      at: TIMESTAMP,
+      kind: 'check-update',
+      trigger: 'schedule',
+      result: 'success',
+      summary,
     },
     notifications: {},
     dsmAvailable: false,
@@ -336,6 +344,133 @@ describe('containers dashboard', () => {
         fetchMock.mock.calls.filter(([url]) => String(url) === '/api/containers'),
       ).toHaveLength(2)
     })
+  })
+
+  it('recovers when the known run disappears after a service restart', async () => {
+    const container = makeContainer()
+    installDashboard([container], undefined, (url) => {
+      if (url === '/api/runs/run-1') {
+        return jsonResponse({ error: 'run not found', code: 'not_found' }, { status: 404 })
+      }
+      throw new Error(`unexpected request ${url}`)
+    })
+    mockEventSource()
+
+    renderDashboard()
+    await screen.findByText('web')
+    const source = FakeEventSource.instances[0]
+    act(() => {
+      source.emitRun(makeRun())
+      source.emitOpen()
+    })
+
+    expect(
+      await screen.findByText('Run state is no longer available after the service restarted.'),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Close' })).toBeEnabled()
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Check now' })).toBeEnabled()
+      expect(screen.getByRole('button', { name: 'Run now' })).toBeEnabled()
+    })
+  })
+
+  it('formats the next run in the NAS timezone', async () => {
+    const container = makeContainer()
+    const overview = makeOverview([container])
+    overview.timeZone = 'Europe/Moscow'
+    overview.schedule.nextRunAt = '2026-11-28T00:00:00Z'
+    installDashboard([container], overview)
+    mockEventSource()
+
+    renderDashboard()
+
+    expect(
+      await screen.findByText('Next run Sat, Nov 28, 03:00 (Europe/Moscow)'),
+    ).toBeInTheDocument()
+  })
+
+  it('shows local-image errors and the failed-check timestamp', async () => {
+    const checkedAt = new Date(Date.now() - 60_000).toISOString()
+    installDashboard([
+      makeContainer({
+        health: 'none',
+        check: {
+          status: 'local',
+          error: 'image nginx:latest was not found in registry',
+          checkedAt,
+        },
+      }),
+      makeContainer({
+        id: 'id-broken',
+        name: 'broken',
+        check: {
+          status: 'check-failed',
+          error: 'registry unavailable',
+          checkedAt,
+        },
+      }),
+    ])
+    mockEventSource()
+
+    renderDashboard()
+
+    expect(await screen.findByText('image nginx:latest was not found in registry')).toBeVisible()
+    expect(screen.getByText('Local image')).toBeInTheDocument()
+    expect(screen.getByText('registry unavailable')).toBeVisible()
+    expect(screen.getAllByText(/^Checked /)).toHaveLength(2)
+    expect(screen.getByRole('button', { name: 'Retry check broken' })).toHaveTextContent('Retry')
+    expect(screen.queryByText(/Health: none/)).not.toBeInTheDocument()
+  })
+
+  it('keeps a manual last run after a page reload', async () => {
+    const container = makeContainer()
+    const overview = makeOverview([container])
+    overview.counts.problems = 1
+    overview.lastRun = {
+      at: TIMESTAMP,
+      kind: 'update',
+      trigger: 'manual',
+      result: 'completed-with-errors',
+      summary: {
+        checked: 2,
+        updated: 1,
+        upToDate: 0,
+        rolledBack: 0,
+        failed: 1,
+        skipped: 0,
+      },
+      problems: ['web'],
+    }
+    installDashboard([container], overview)
+    mockEventSource()
+
+    renderDashboard()
+
+    expect(await screen.findByText(/Manual · 2 checked · 1 updated · 1 failed/)).toBeVisible()
+    expect(screen.getByText('Completed with errors')).toBeInTheDocument()
+  })
+
+  it('keeps the container list when overview fails', async () => {
+    mockFetch((url) => {
+      if (url === '/api/overview') {
+        return jsonResponse({ error: 'Overview is unavailable' }, { status: 503 })
+      }
+      if (url === '/api/containers') {
+        return jsonResponse({ containers: [makeContainer()] })
+      }
+      throw new Error(`unexpected request ${url}`)
+    })
+    mockEventSource()
+
+    renderDashboard()
+
+    expect(await screen.findByText('web')).toBeInTheDocument()
+    expect(screen.getByText('Summary and schedule data are unavailable.')).toBeInTheDocument()
+    expect(screen.getByText('Overview is unavailable')).toBeInTheDocument()
+    expect(
+      screen.queryByRole('heading', { name: 'Cannot load containers' }),
+    ).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Check now' })).toBeEnabled()
   })
 
   it('confirms a manual update for a container without a known newer image', async () => {

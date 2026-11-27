@@ -1,6 +1,6 @@
-import type { BadgeTone } from '../components/Badge'
 import type { CheckResult, RunSnapshot, RunStep, UpdateStatus } from '../api/types'
 import { relativeTime, validDate } from './format'
+import type { BadgeTone } from './statusTone'
 
 const STATE_LABELS: Record<string, string> = {
   running: 'Running',
@@ -64,7 +64,10 @@ export function stateTone(state: string, health: string): BadgeTone {
 }
 
 export function healthLabel(health: string): string | null {
-  return HEALTH_LABELS[health] ?? (health ? health : null)
+  if (!health || health === 'none' || health === 'no-healthcheck') {
+    return null
+  }
+  return HEALTH_LABELS[health] ?? health
 }
 
 export function updateStatusDisplay(check: CheckResult): { label: string; tone: BadgeTone } {
@@ -72,14 +75,22 @@ export function updateStatusDisplay(check: CheckResult): { label: string; tone: 
   return STATUS_DISPLAY[status as UpdateStatus] ?? STATUS_DISPLAY.unknown
 }
 
-export function checkSummary(check: CheckResult): string {
-  if (check.status === 'check-failed' && check.error) {
-    return check.error
+export function checkError(check: CheckResult): string | null {
+  const message = check.error?.trim()
+  if (message) {
+    return message
   }
+  if (check.status === 'check-failed') {
+    return 'Check failed'
+  }
+  return null
+}
+
+export function checkSummary(check: CheckResult): string {
   if (validDate(check.checkedAt)) {
     return `Checked ${relativeTime(check.checkedAt)}`
   }
-  return 'Not checked yet'
+  return check.status === 'check-failed' ? 'Check time unavailable' : 'Not checked yet'
 }
 
 export function stepLabel(step: string): string {
@@ -126,6 +137,21 @@ export function runTitle(run: RunSnapshot): string {
       return 'Container update'
     default:
       return 'Checks and updates'
+  }
+}
+
+export function triggerLabel(trigger?: string): string {
+  switch (trigger) {
+    case 'manual':
+      return 'Manual'
+    case 'schedule':
+      return 'Scheduled'
+    case 'update-all':
+      return 'Update all'
+    case 'run-now':
+      return 'Run now'
+    default:
+      return ''
   }
 }
 

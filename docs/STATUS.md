@@ -2,7 +2,7 @@
 
 ## Current state
 
-Step 12 is done: the containers dashboard with summary cards, search/filter/grouping, optimistic policy toggles, checked and manual updates, unsafe-container messaging, SSE progress drawer and responsive states. Step 13 (container details and history screens) is next. Tests: model, store, docker, fake, updater, registry, scheduler, notify, auth, run, httpapi, webui Go suites, 31 Vitest.
+Step 12 is done, including the review-fix pass: the containers dashboard with summary cards, search/filter/grouping, optimistic policy toggles, checked and manual updates, unsafe-container messaging, SSE progress drawer and responsive states. The review fixes add general last-run persistence, NAS-timezone display, visible local/failed check details, SSE 404 recovery, request-race protection and scoped overview failures. Step 13 (container details and history screens) is next. Tests: model, store, docker, fake, updater, registry, scheduler, notify, auth, run, httpapi, webui Go suites, 40 Vitest.
 
 ## Implementation plan
 
@@ -76,7 +76,7 @@ Step 12 is done: the containers dashboard with summary cards, search/filter/grou
   - **Goal:** the main dashboard with summary, list, policies, checks, updates and live progress.
   - **Requirements:** FR-3.1.1–FR-3.1.3, FR-3.1.5, FR-3.2.1, FR-3.2.2, FR-3.2.5, FR-3.3.1, FR-3.3.7, FR-3.3.8, FR-3.4.4.
   - **Files:** `web/src/screens/Containers.tsx`, `components/containers/`, `hooks/`, tests.
-  - **Done:** summary cards, search/filters, project grouping, optimistic toggles with rollback, check/update with confirmation, unsafe-container messaging, progress drawer with SSE and reconnect, loading/empty/error/table-to-card states; 11 dashboard tests green, all 31 Vitest green, browser verified with mocked inventory plus a live fake-engine run.
+  - **Done:** summary cards, search/filters, project grouping, optimistic toggles with rollback, check/update with confirmation, unsafe-container messaging, progress drawer with SSE and reconnect, loading/empty/error/table-to-card states. Review fixes: last-run persistence, NAS timezone, local/failed check detail, SSE lost-run recovery, overlapping reload protection, distinct problem counts, overview scoped warning, health/retry/accessibility polish. 16 dashboard tests green, all 40 Vitest green, browser verified with mocked inventory plus a live fake-engine run.
 
 - [ ] 13. Container details and history screens
   - **Goal:** inspect details with per-container history and the full history log.
@@ -128,6 +128,7 @@ Step 12 is done: the containers dashboard with summary cards, search/filter/grou
 
 ## Journal
 
+- 2026-11-27: Step 12 review fixes — general last-run persistence and distinct problem counts, NAS timezone formatting, local/failed check errors with timestamps, SSE 404 recovery, overlapping-reload protection, scoped overview errors, shared summary formatting, neutral badge tones, health/retry/accessibility polish; 40 Vitest and all Go tests green.
 - 2026-11-27: Step 11 complete — React Router shell with guarded routes, session bootstrap, setup/login/logout, safe post-login redirects, rate-limit countdown, persisted light/dark/system themes with OS tracking, typed fetch client with CSRF handling, accessible base components; 20 Vitest tests green.
 - 2026-11-27: Step 10 complete — one serialized run at a time, run IDs and 20-run retention, check/update/update-all/run-now endpoints, per-container steps and summaries, SSE snapshots with heartbeat, post-update check refresh, installed/failed/check-error notifications, graceful shutdown with detached rollback; scheduler and HTTP SSE tests green.
 - 2026-11-27: Step 9 complete — overview counts and Docker status, authenticated container list/detail and UI/label policy resolution, masked settings with blank-secret preservation, paginated history, notifier test buttons and registry credential probe; fake-engine API tests green.

@@ -38,6 +38,7 @@ type Store interface {
 	Settings() (model.Settings, error)
 	Policies() (map[string]model.Policy, error)
 	SaveCheck(name string, result model.CheckResult) error
+	SaveLastRun(model.LastRun) error
 }
 
 // CheckFunc performs one registry check.
@@ -252,6 +253,17 @@ func (m *Manager) Subscribe() (<-chan model.Run, func()) {
 func (m *Manager) execute(e *entry, spec Spec) {
 	summary, results, err := m.perform(m.ctx, e, spec)
 	finished := time.Now().UTC()
+	lastRun := model.LastRun{
+		At:       finished,
+		Kind:     spec.Kind,
+		Trigger:  spec.Trigger,
+		Result:   model.RunResultFor(summary, err),
+		Summary:  summary,
+		Problems: problemContainers(results),
+	}
+	if saveErr := m.store.SaveLastRun(lastRun); saveErr != nil {
+		m.log.Error("save last run", "error", saveErr)
+	}
 
 	m.mu.Lock()
 	e.run.Summary = summary
@@ -553,6 +565,29 @@ func addUpdateSummary(summary *model.RunSummary, entry model.HistoryEntry) {
 	default:
 		summary.Failed++
 	}
+}
+
+func problemContainers(results []containerResult) []string {
+	problems := make([]string, 0)
+	seen := make(map[string]struct{})
+	for _, result := range results {
+		failed := false
+		switch model.RunKind(result.Kind) {
+		case model.RunCheck:
+			failed = result.Status == string(model.UpdateCheckFailed)
+		case model.RunUpdate:
+			failed = result.Status == string(model.HistoryFailed) || result.Status == string(model.HistoryRolledBack)
+		}
+		if !failed {
+			continue
+		}
+		if _, ok := seen[result.Name]; ok {
+			continue
+		}
+		seen[result.Name] = struct{}{}
+		problems = append(problems, result.Name)
+	}
+	return problems
 }
 
 func findContainer(containers []model.Container, name string) (model.Container, bool) {

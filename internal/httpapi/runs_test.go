@@ -79,6 +79,12 @@ func TestRunEndpoints(t *testing.T) {
 	if finished.State != model.RunFinished || finished.Summary.Outdated != 1 {
 		t.Fatalf("check run = %+v", finished)
 	}
+	rec = api.request(t, http.MethodGet, "/api/overview", nil, withCookie(cookie))
+	overview := decodeBody[overviewResponse](t, rec)
+	if overview.LastRun == nil || overview.LastRun.Trigger != model.TriggerManual ||
+		overview.LastRun.Kind != model.RunCheck || overview.LastRun.Summary.Outdated != 1 {
+		t.Fatalf("last run = %+v", overview.LastRun)
+	}
 
 	rec = api.request(t, http.MethodPost, "/api/update-all", nil, withCookie(cookie))
 	if rec.Code != http.StatusAccepted {

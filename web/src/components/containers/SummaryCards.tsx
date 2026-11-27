@@ -1,28 +1,18 @@
-import type { Container, Overview, RunSnapshot, RunSummary } from '../../api/types'
-import { runResultLabel, runResultTone } from '../../lib/containerDisplay'
-import { relativeTime, shortDateTime } from '../../lib/format'
+import type { Container, Overview, RunSnapshot } from '../../api/types'
+import { runResultLabel, runResultTone, triggerLabel } from '../../lib/containerDisplay'
+import {
+  formatRunSummary,
+  relativeTime,
+  shortDateTime,
+  timeZoneDisplay,
+} from '../../lib/format'
 import { Badge } from '../Badge'
 
 interface SummaryCardsProps {
   containers: Container[]
-  overview: Overview | null
+  overview: Overview
   lastRun: RunSnapshot | null
   loading: boolean
-}
-
-function summaryParts(summary?: RunSummary): string {
-  if (!summary) {
-    return 'No results yet'
-  }
-  const parts: string[] = []
-  if (summary.checked > 0) parts.push(`${summary.checked} checked`)
-  if (summary.outdated) parts.push(`${summary.outdated} outdated`)
-  if (summary.updated > 0) parts.push(`${summary.updated} updated`)
-  if (summary.upToDate > 0) parts.push(`${summary.upToDate} current`)
-  if (summary.rolledBack > 0) parts.push(`${summary.rolledBack} rolled back`)
-  if (summary.failed > 0) parts.push(`${summary.failed} failed`)
-  if (summary.skipped > 0) parts.push(`${summary.skipped} skipped`)
-  return parts.length > 0 ? parts.join(' · ') : 'No containers processed'
 }
 
 function resultFromRun(run: RunSnapshot): string {
@@ -61,18 +51,17 @@ function StatCard({
 export function SummaryCards({ containers, overview, lastRun, loading }: SummaryCardsProps) {
   const enabled = containers.filter((container) => container.autoUpdate).length
   const updates = containers.filter((container) => container.check.status === 'available').length
-  const checkProblems = containers.filter(
-    (container) => container.check.status === 'check-failed',
-  ).length
+  const problems = overview.counts.problems
   const finishedRun = lastRun && lastRun.state !== 'running' ? lastRun : null
-  const scheduledSummary = overview?.schedule.lastSummary
-  const lastSummary = finishedRun?.summary ?? scheduledSummary
-  const runProblems = (lastSummary?.failed ?? 0) + (lastSummary?.rolledBack ?? 0)
-  const problems = checkProblems + runProblems
-
-  const lastResult = finishedRun ? resultFromRun(finishedRun) : overview?.schedule.lastResult
-  const lastTime = finishedRun?.finishedAt ?? finishedRun?.startedAt ?? overview?.schedule.lastRunAt
+  const persistedRun = overview.lastRun
+  const lastSummary = finishedRun?.summary ?? persistedRun?.summary
+  const lastResult = finishedRun ? resultFromRun(finishedRun) : persistedRun?.result
+  const lastTime = finishedRun?.finishedAt ?? finishedRun?.startedAt ?? persistedRun?.at
+  const lastTrigger = finishedRun?.trigger ?? persistedRun?.trigger
   const lastTitle = lastTime ? relativeTime(lastTime) : 'No runs yet'
+  const lastDetail = lastTime
+    ? [triggerLabel(lastTrigger), formatRunSummary(lastSummary)].filter(Boolean).join(' · ')
+    : 'No run has completed yet'
 
   return (
     <section className="du-stats" aria-label="Container summary">
@@ -116,11 +105,7 @@ export function SummaryCards({ containers, overview, lastRun, loading }: Summary
           <p className="du-stat__last-title">{lastTitle}</p>
         )}
         <p className="du-stat__detail">
-          {loading
-            ? 'Loading history'
-            : lastTime
-              ? summaryParts(lastSummary)
-              : 'Automatic runs have not started yet'}
+          {loading ? 'Loading history' : lastDetail}
         </p>
       </div>
     </section>
@@ -151,10 +136,12 @@ export function SchedulerStatus({
       </Badge>
     )
   }
+  const nextRun = overview.schedule.nextRunAt
+  const zone = nextRun ? timeZoneDisplay(overview.timeZone, nextRun) : null
   return (
-    <Badge tone={overview.schedule.nextRunAt ? 'info' : 'warning'} dot>
-      {overview.schedule.nextRunAt
-        ? `Next run ${shortDateTime(overview.schedule.nextRunAt)}`
+    <Badge tone={nextRun ? 'info' : 'warning'} dot>
+      {nextRun
+        ? `Next run ${shortDateTime(nextRun, overview.timeZone)}${zone ? ` (${zone})` : ''}`
         : 'Next run not scheduled'}
     </Badge>
   )

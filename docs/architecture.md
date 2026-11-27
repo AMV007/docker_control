@@ -126,7 +126,7 @@ The run manager serializes all checks and updates; a second start during an acti
 ## Scheduler
 
 - Tick every 30 s with an injectable clock; the first tick runs immediately after startup.
-- Persisted in `SchedulerState` (meta bucket): `lastRunAt`, `nextRunAt`, `lastRunSummary`, `lastResult` (`success | completed-with-errors | failed`).
+- Persisted in `SchedulerState` (meta bucket): `lastRunAt`, `nextRunAt`, `lastRunSummary`, `lastResult` (`success | completed-with-errors | failed`). These fields are scheduler-only; the general last completed run is stored separately as `LastRun`.
 - `NextRun(now, schedule, lastRun)` and `InWindow(at, schedule)` are pure and unit-tested:
   - daily: today at HH:MM, or tomorrow when the last run already covered today's slot;
   - interval: last run + interval, or now when the scheduler never ran;
@@ -151,10 +151,11 @@ The run manager serializes all checks and updates; a second start during an acti
 
 `internal/run` serializes all work, assigns run IDs, records progress, and bridges to SSE subscribers. It survives UI disconnects; state is queryable via `GET /api/runs/{id}`.
 
-- One active run; another start returns 409. Finished runs are kept in memory (last 20), while history and check results are persisted.
+- One active run; another start returns 409. Finished runs are kept in memory (last 20), while history, check results and a general `LastRun` record are persisted.
+- `LastRun` stores completion time, kind, trigger, result, summary and the names of containers with check/update problems. It is updated for manual, scheduled, update-all and run-now runs; `SchedulerState.last*` stays specific to automatic schedule math.
 - Kinds: single check, check all enabled, single update, and check-update (all enabled, update only `available`). Manual actions use trigger `manual`; scheduled work uses `schedule`; `/api/run-now` uses `run-now` and bypasses the maintenance window.
 - The scheduler calls `StartAndWait`; HTTP starts return 202 with the initial snapshot. On shutdown the manager rejects new starts, waits up to 35 s for the active run (rollback included), and the scheduler is stopped before the store closes.
-- SSE sends `event: run` with the full current snapshot on start and after every step, plus heartbeat comments, and exits when the service context is canceled so shutdown is not blocked by an open browser stream. A reconnect receives the active snapshot immediately; finished runs are fetched with `GET /api/runs/{id}`.
+- SSE sends `event: run` with the full current snapshot on start and after every step, plus heartbeat comments, and exits when the service context is canceled so shutdown is not blocked by an open browser stream. A reconnect receives the active snapshot immediately; finished runs are fetched with `GET /api/runs/{id}`. A 404 after a service restart marks the stale in-memory snapshot failed so the UI leaves the busy state.
 - A successful update refreshes the stored check for that container to `up-to-date` with the pulled digest; skipped, failed and rolled-back updates leave the previous check untouched.
 - Installed, failed/rolled-back and check-error events are sent after the run finishes; per-container failures do not abort the remaining containers.
 
@@ -188,8 +189,9 @@ All endpoints except `session`, `setup`, `login` and `health` require auth. Muta
 
 Run starts return 202, 409 when a run is active, 404 for an unknown container/run, and 400 for a missing/invalid target. `GET /api/events` streams the active run and sends a heartbeat; clients reconnect after drops and reload state from the run snapshot.
 
-- `GET /api/overview` returns version/demo/timezone/uptime/data paths, Docker connectivity and version, counts (total/enabled/updates available/problems), scheduler state, last run summary, and in-memory notification channel status. It stays 200 with `docker.connected=false` plus an error when Docker is down.
-- `GET /api/containers` merges Docker inventory with stored policies, checks and latest history time. Responses use `{"containers":[...]}`; detail uses `{"container":...,"history":[...]}`. Containers without a stored check are explicitly returned with `check.status=unknown` rather than an empty status, so the UI always has a valid badge state.
+- `GET /api/overview` returns version/demo/timezone/uptime/data paths, Docker connectivity and version, counts (total/enabled/updates available/problems), scheduler state, the general last completed run, and in-memory notification channel status. It stays 200 with `docker.connected=false` plus an error when Docker is down. Problems counts distinct container names from current check failures plus last-run problem containers.
+- `timeZone` prefers the configured IANA location or a valid `TZ`/`/etc/timezone`/`/etc/localtime` zone; `Local` remains a label, and the UI falls back to the timestamp offset.
+- `GET /api/containers` merges Docker inventory with stored policies, checks and latest history time. Responses use `{"containers":[...]}`; detail uses `{"container":...,"history":[...]}`. Containers without a stored check, or with an empty stored status, are normalized to `check.status=unknown` rather than returning an empty status, so the UI always has a valid badge state.
 - `PATCH /api/containers/{name}` accepts `{"autoUpdate":bool}`. Unsafe containers return 409; the stored policy source is `ui`.
 - `PUT /api/settings` validates the full settings document; blank or `"********"` secrets keep the stored value. Field errors are returned as `fields`. GET/PUT always return masked secrets.
 - `POST /api/registries/test` accepts `{image, host?, username?, password?}`, uses saved credentials when request credentials are absent, and returns `{ok,status,remoteDigest?,error?}`. An explicit image is required because a credential alone has no repository.
@@ -199,7 +201,7 @@ Run starts return 202, 409 when a run is active, 404 for an unknown container/ru
 
 Buckets:
 
-- `meta`: password hash, session secret and epoch, schema version, last run summary, scheduler timestamps.
+- `meta`: password hash, session secret and epoch, schema version, general last run, scheduler timestamps.
 - `policies`: key = container name → Policy.
 - `history`: key = big-endian sequence → HistoryEntry; secondary index bucket by time for pagination; prune to 1000.
 - `settings`: single JSON document.
@@ -228,8 +230,8 @@ All writes happen in bbolt transactions. The database file is created with 0600;
 - `api/client.ts` sends JSON, adds `X-DockUp-Request: 1` to mutations, includes the session cookie, and maps status/code/fields/`Retry-After` into `ApiError`.
 - Theme is persisted in `localStorage`, applied by a small preflight script before React renders, and follows OS changes through `useSyncExternalStore`. The UI uses `data-theme` tokens and supports 360 px.
 - The app shell provides a skip link, primary navigation, demo banner, theme toggle and account menu. History and Settings are routed placeholders until steps 13–14.
-- The Containers dashboard loads `/api/overview` and `/api/containers` together, then keeps one container array for summary counts, search and filters. Policy changes are optimistic with rollback and a toast; row actions open a confirmation that explains restart/manual-pull behavior. The table groups by compose project and becomes per-container cards at mobile widths.
-- `useRunStream` owns the single EventSource connection, takes the active snapshot on subscribe, fetches the known run after reconnect, and invokes start/finish callbacks. A finished run reloads the dashboard; the progress drawer stays non-modal and only enables Close after completion.
+- The Containers dashboard loads `/api/overview` and `/api/containers` with `Promise.allSettled`, then keeps one container array for summary counts, search and filters. A failed overview keeps the list with a scoped warning; only a failed containers request is a screen error. Reloads use a request sequence so stale responses cannot win. Policy changes are optimistic with rollback and a toast; row actions open a confirmation that explains restart/manual-pull behavior. The table groups by compose project and becomes per-container cards at mobile widths.
+- `useRunStream` owns the single EventSource connection, takes the active snapshot on subscribe, fetches the known run after reconnect, and invokes start/finish callbacks. A 404 marks a lost run failed, a stale fetch cannot overwrite a newer run, and a finished run reloads the dashboard; the progress drawer stays non-modal and only enables Close after completion. The drawer summary and activity log are live regions.
 - Accessibility baseline: labeled fields, visible focus, dialog focus trap/Escape handling, non-color status text, mobile table headers kept in the accessibility tree, and reduced-motion support.
 - Server state is the source of truth; screens fetch through the API client. Only the short-lived per-row checking/updating badge and optimistic policy toggle are local until the next refresh. SSE drives live run progress; on reconnect the run snapshot is fetched.
 - No global state library; auth/session, theme and toasts live in small contexts, while dashboard/run state is local to the Containers screen.

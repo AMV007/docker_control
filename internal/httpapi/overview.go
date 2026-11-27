@@ -45,6 +45,7 @@ type overviewResponse struct {
 	Docker        dockerStatus                    `json:"docker"`
 	Counts        containerCounts                 `json:"counts"`
 	Schedule      scheduleOverview                `json:"schedule"`
+	LastRun       *model.LastRun                  `json:"lastRun,omitempty"`
 	Notifications map[string]notify.ChannelStatus `json:"notifications"`
 	DSMAvailable  bool                            `json:"dsmAvailable"`
 }
@@ -59,7 +60,7 @@ func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
 	response := overviewResponse{
 		Version:       s.cfg.Version,
 		Demo:          s.cfg.Demo,
-		TimeZone:      s.cfg.Location.String(),
+		TimeZone:      timeZoneName(s.cfg.Location),
 		Now:           now,
 		UptimeSeconds: int64(now.Sub(s.startedAt).Seconds()),
 		DataPath:      s.cfg.DataPath,
@@ -84,6 +85,13 @@ func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
 	response.Schedule.LastRunAt = state.LastRunAt
 	response.Schedule.LastResult = state.LastResult
 	response.Schedule.LastSummary = state.LastSummary
+
+	if lastRun, err := s.cfg.Store.LastRun(); err != nil {
+		s.internalError(w, "load last run", err)
+		return
+	} else {
+		response.LastRun = lastRun
+	}
 
 	if s.cfg.Notifier != nil {
 		response.Notifications = s.cfg.Notifier.Status()
@@ -133,6 +141,7 @@ func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
 	}
 
 	response.Counts.Total = len(containers)
+	problems := make(map[string]struct{})
 	for i := range containers {
 		container := &containers[i]
 		policy.Apply(container, policies)
@@ -146,11 +155,14 @@ func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
 			response.Counts.UpdatesAvailable++
 		}
 		if container.Check.Status == model.UpdateCheckFailed {
-			response.Counts.Problems++
+			problems[container.Name] = struct{}{}
 		}
 	}
-	if state.LastSummary != nil {
-		response.Counts.Problems += state.LastSummary.Failed + state.LastSummary.RolledBack
+	if response.LastRun != nil {
+		for _, name := range response.LastRun.Problems {
+			problems[name] = struct{}{}
+		}
 	}
+	response.Counts.Problems = len(problems)
 	writeJSON(w, http.StatusOK, response)
 }

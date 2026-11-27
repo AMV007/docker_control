@@ -108,6 +108,15 @@ export interface RunSnapshot {
   error?: string
 }
 
+export interface LastRun {
+  at: string
+  kind: RunKind
+  trigger: string
+  result: string
+  summary: RunSummary
+  problems?: string[]
+}
+
 export interface Overview {
   version: string
   demo: boolean
@@ -138,6 +147,7 @@ export interface Overview {
     lastResult?: string
     lastSummary?: RunSummary
   }
+  lastRun?: LastRun
   notifications: Record<string, unknown>
   dsmAvailable: boolean
 }

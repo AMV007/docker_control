@@ -1,4 +1,7 @@
+import type { RunSummary } from '../api/types'
+
 const relative = new Intl.RelativeTimeFormat('en', { numeric: 'auto' })
+const timeZones = new Map<string, boolean>()
 
 export function validDate(value?: string | null): Date | null {
   if (!value) {
@@ -48,18 +51,95 @@ export function absoluteTime(value?: string | null): string | undefined {
   return date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 }
 
-export function shortDateTime(value?: string | null): string {
+export function isTimeZone(value?: string | null): value is string {
+  if (!value || value === 'Local') {
+    return false
+  }
+  const cached = timeZones.get(value)
+  if (cached !== undefined) {
+    return cached
+  }
+  let valid = true
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: value })
+  } catch {
+    valid = false
+  }
+  timeZones.set(value, valid)
+  return valid
+}
+
+function offsetMinutes(value?: string | null): number | null {
+  if (!value) {
+    return null
+  }
+  const match = /(?:Z|([+-])(\d{2}):(\d{2}))$/.exec(value)
+  if (!match) {
+    return null
+  }
+  if (!match[1]) {
+    return 0
+  }
+  const minutes = Number(match[2]) * 60 + Number(match[3])
+  return match[1] === '-' ? -minutes : minutes
+}
+
+function offsetLabel(minutes: number): string {
+  const sign = minutes < 0 ? '-' : '+'
+  const absolute = Math.abs(minutes)
+  return `UTC${sign}${String(Math.floor(absolute / 60)).padStart(2, '0')}:${String(
+    absolute % 60,
+  ).padStart(2, '0')}`
+}
+
+export function timeZoneDisplay(
+  timeZone?: string | null,
+  value?: string | null,
+): string | null {
+  if (isTimeZone(timeZone)) {
+    return timeZone
+  }
+  const offset = offsetMinutes(value)
+  return offset === null ? timeZone || null : offsetLabel(offset)
+}
+
+export function shortDateTime(value?: string | null, timeZone?: string | null): string {
   const date = validDate(value)
   if (!date) {
     return 'Not scheduled'
   }
-  return date.toLocaleString(undefined, {
+  const options: Intl.DateTimeFormatOptions = {
     weekday: 'short',
     month: 'short',
     day: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
-  })
+    hour12: false,
+  }
+  if (isTimeZone(timeZone)) {
+    return date.toLocaleString('en', { ...options, timeZone })
+  }
+  const offset = offsetMinutes(value)
+  if (offset !== null) {
+    const shifted = new Date(date.getTime() + offset * 60_000)
+    return shifted.toLocaleString('en', { ...options, timeZone: 'UTC' })
+  }
+  return date.toLocaleString('en', options)
+}
+
+export function formatRunSummary(summary?: RunSummary): string {
+  if (!summary) {
+    return 'No results yet'
+  }
+  const parts: string[] = []
+  if (summary.checked > 0) parts.push(`${summary.checked} checked`)
+  if ((summary.outdated ?? 0) > 0) parts.push(`${summary.outdated} outdated`)
+  if (summary.updated > 0) parts.push(`${summary.updated} updated`)
+  if (summary.upToDate > 0) parts.push(`${summary.upToDate} current`)
+  if (summary.rolledBack > 0) parts.push(`${summary.rolledBack} rolled back`)
+  if (summary.failed > 0) parts.push(`${summary.failed} failed`)
+  if (summary.skipped > 0) parts.push(`${summary.skipped} skipped`)
+  return parts.length > 0 ? parts.join(' · ') : 'No containers processed'
 }
 
 export function formatDuration(milliseconds: number): string {

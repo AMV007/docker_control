@@ -105,7 +105,7 @@ func (r *Runner) Tick(ctx context.Context) error {
 	finished := r.now()
 	state.LastRunAt = &finished
 	state.LastSummary = &summary
-	state.LastResult = runResult(summary, runErr)
+	state.LastResult = model.RunResultFor(summary, runErr)
 	if next, ok := NextRun(finished, settings.Schedule, finished); ok {
 		state.NextRunAt = &next
 	} else {
@@ -132,15 +132,4 @@ func (r *Runner) persist(original []byte, state model.SchedulerState) error {
 		return fmt.Errorf("save scheduler state: %w", err)
 	}
 	return nil
-}
-
-func runResult(summary model.RunSummary, err error) string {
-	switch {
-	case err != nil:
-		return model.RunResultFailed
-	case summary.Failed > 0 || summary.RolledBack > 0:
-		return model.RunResultCompletedWithErrors
-	default:
-		return model.RunResultSuccess
-	}
 }

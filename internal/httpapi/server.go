@@ -137,7 +137,7 @@ func (s *Server) sessionResponse(r *http.Request) (sessionResponse, error) {
 		SetupRequired: !hasPassword,
 		Version:       s.cfg.Version,
 		Demo:          s.cfg.Demo,
-		TimeZone:      s.cfg.Location.String(),
+		TimeZone:      timeZoneName(s.cfg.Location),
 	}, nil
 }
 
@@ -327,7 +327,7 @@ func (s *Server) baseSessionResponse(authenticated bool) sessionResponse {
 		SetupRequired: false,
 		Version:       s.cfg.Version,
 		Demo:          s.cfg.Demo,
-		TimeZone:      s.cfg.Location.String(),
+		TimeZone:      timeZoneName(s.cfg.Location),
 	}
 }
 

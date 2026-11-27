@@ -165,6 +165,34 @@ func TestCheckCache(t *testing.T) {
 	}
 }
 
+func TestLastRunRoundTrip(t *testing.T) {
+	s, path := openTemp(t)
+	at := time.Date(2026, 11, 27, 3, 0, 0, 0, time.UTC)
+	want := model.LastRun{
+		At:       at,
+		Kind:     model.RunCheckUpdate,
+		Trigger:  model.TriggerSchedule,
+		Result:   model.RunResultCompletedWithErrors,
+		Summary:  model.RunSummary{Checked: 2, Failed: 1},
+		Problems: []string{"web"},
+	}
+	if err := s.SaveLastRun(want); err != nil {
+		t.Fatalf("save last run: %v", err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatalf("close: %v", err)
+	}
+	reopened, err := Open(path)
+	if err != nil {
+		t.Fatalf("reopen: %v", err)
+	}
+	defer reopened.Close()
+	got, err := reopened.LastRun()
+	if err != nil || got == nil || !reflect.DeepEqual(*got, want) {
+		t.Fatalf("last run = %+v, %v", got, err)
+	}
+}
+
 func TestMeta(t *testing.T) {
 	s, path := openTemp(t)
 

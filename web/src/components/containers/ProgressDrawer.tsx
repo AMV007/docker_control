@@ -2,8 +2,10 @@ import { useEffect, useMemo, useRef } from 'react'
 
 import type { RunSnapshot, RunStep } from '../../api/types'
 import { runTitle, stepLabel } from '../../lib/containerDisplay'
+import { formatRunSummary } from '../../lib/format'
+import type { BadgeTone } from '../../lib/statusTone'
 import type { StreamConnection } from '../../hooks/useRunStream'
-import { Badge, type BadgeTone } from '../Badge'
+import { Badge } from '../Badge'
 import { Button } from '../Button'
 import { Spinner } from '../Spinner'
 
@@ -83,19 +85,6 @@ function connectionMessage(connection: StreamConnection): string {
   return 'Progress updates live'
 }
 
-function summaryLine(run: RunSnapshot): string {
-  const summary = run.summary
-  const parts: string[] = []
-  if (summary.checked > 0) parts.push(`${summary.checked} checked`)
-  if (summary.outdated) parts.push(`${summary.outdated} outdated`)
-  if (summary.updated > 0) parts.push(`${summary.updated} updated`)
-  if (summary.upToDate > 0) parts.push(`${summary.upToDate} current`)
-  if (summary.rolledBack > 0) parts.push(`${summary.rolledBack} rolled back`)
-  if (summary.failed > 0) parts.push(`${summary.failed} failed`)
-  if (summary.skipped > 0) parts.push(`${summary.skipped} skipped`)
-  return parts.length > 0 ? parts.join(' · ') : 'No containers processed'
-}
-
 export function ProgressDrawer({ open, run, connection, onClose }: ProgressDrawerProps) {
   const logRef = useRef<HTMLDivElement>(null)
   const latest = useMemo(() => latestByContainer(run?.steps ?? []), [run?.steps])
@@ -108,6 +97,17 @@ export function ProgressDrawer({ open, run, connection, onClose }: ProgressDrawe
       log.scrollTop = log.scrollHeight
     }
   }, [run?.steps.length])
+
+  useEffect(() => {
+    if (!open || !window.matchMedia('(max-width: 760px)').matches) {
+      return
+    }
+    const previous = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = previous
+    }
+  }, [open])
 
   if (!open || !run) {
     return null
@@ -148,8 +148,8 @@ export function ProgressDrawer({ open, run, connection, onClose }: ProgressDrawe
           </div>
         </div>
       ) : (
-        <div className="du-drawer__summary">
-          <p className="du-drawer__summary-line">{summaryLine(run)}</p>
+        <div className="du-drawer__summary" role="status" aria-live="polite">
+          <p className="du-drawer__summary-line">{formatRunSummary(run.summary)}</p>
           {run.error ? (
             <p className="du-form__error" role="alert">
               {run.error}
@@ -182,7 +182,14 @@ export function ProgressDrawer({ open, run, connection, onClose }: ProgressDrawe
         aria-labelledby="run-log-title"
       >
         <h3 id="run-log-title">Activity log</h3>
-        <div className="du-run-log" ref={logRef} tabIndex={0} aria-label="Run activity log">
+        <div
+          className="du-run-log"
+          ref={logRef}
+          tabIndex={0}
+          role="log"
+          aria-live="polite"
+          aria-label="Run activity log"
+        >
           {run.steps.length === 0 ? (
             <p className="du-muted">No steps yet.</p>
           ) : (

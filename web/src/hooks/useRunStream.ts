@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-import { api } from '../api/client'
+import { api, ApiError } from '../api/client'
 import type { RunSnapshot } from '../api/types'
 
 export type StreamConnection = 'connecting' | 'open' | 'error'
@@ -51,6 +51,11 @@ export function useRunStream(callbacks: RunStreamCallbacks = {}) {
     let active = true
     const source = new EventSource('/api/events')
 
+    const stillCurrent = (current: RunSnapshot) => {
+      const latest = runRef.current
+      return latest?.id === current.id && latest.state === 'running'
+    }
+
     const refreshKnownRun = () => {
       const current = runRef.current
       if (!current || current.state !== 'running') {
@@ -59,11 +64,24 @@ export function useRunStream(callbacks: RunStreamCallbacks = {}) {
       api
         .run(current.id)
         .then((next) => {
-          if (active) {
+          if (active && stillCurrent(current)) {
             apply(next)
           }
         })
-        .catch(() => undefined)
+        .catch((cause: unknown) => {
+          if (!active || !stillCurrent(current)) {
+            return
+          }
+          if (!(cause instanceof ApiError) || cause.status !== 404) {
+            return
+          }
+          apply({
+            ...current,
+            state: 'failed',
+            finishedAt: new Date().toISOString(),
+            error: 'Run state is no longer available after the service restarted.',
+          })
+        })
     }
 
     const onOpen = () => {

@@ -1,6 +1,7 @@
 import type { Container } from '../../api/types'
 import type { ContainerActivity } from '../../lib/containerDisplay'
 import {
+  checkError,
   checkSummary,
   healthLabel,
   stateLabel,
@@ -122,6 +123,8 @@ export function ContainerList({
             {group.containers.map((container) => {
               const update = updateStatusDisplay(container.check)
               const health = healthLabel(container.health)
+              const checkErrorMessage = checkError(container.check)
+              const retryCheck = container.check.status === 'check-failed'
               const rowActivity = activity.get(container.name)
               const unsafe = Boolean(container.unsafeReason)
               const switching = pending.has(container.name)
@@ -153,16 +156,12 @@ export function ContainerList({
                   <td data-label="Update">
                     <Badge tone={update.tone}>{update.label}</Badge>
                     <ActivityBadge activity={rowActivity} />
-                    {container.check.status === 'check-failed' && container.check.error ? (
-                      <div
-                        className="du-row-detail du-row-detail--error"
-                        title={container.check.error}
-                      >
-                        {container.check.error}
+                    {checkErrorMessage ? (
+                      <div className="du-row-detail du-row-detail--error" title={checkErrorMessage}>
+                        {checkErrorMessage}
                       </div>
-                    ) : (
-                      <div className="du-row-detail">{checkSummary(container.check)}</div>
-                    )}
+                    ) : null}
+                    <div className="du-row-detail">{checkSummary(container.check)}</div>
                   </td>
                   <td data-label="Last update">
                     {lastUpdate ? (
@@ -189,10 +188,10 @@ export function ContainerList({
                         variant="secondary"
                         size="sm"
                         disabled={isBusy}
-                        aria-label={`Check ${container.name}`}
+                        aria-label={`${retryCheck ? 'Retry check' : 'Check'} ${container.name}`}
                         onClick={() => onCheck(container)}
                       >
-                        Check
+                        {retryCheck ? 'Retry' : 'Check'}
                       </Button>
                       <Button
                         type="button"

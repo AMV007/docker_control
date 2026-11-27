@@ -1,8 +1,7 @@
 import type { ReactNode } from 'react'
 
 import { cx } from '../lib/classNames'
-
-export type BadgeTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger'
+import type { BadgeTone } from '../lib/statusTone'
 
 interface BadgeProps {
   tone?: BadgeTone

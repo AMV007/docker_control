@@ -154,8 +154,17 @@ function EmptyState({ filtered, onClear }: { filtered: boolean; onClear: () => v
 }
 
 export function ContainersScreen() {
-  const { status, overview, containers, error, refreshError, refreshing, reload, updateContainer } =
-    useDashboardData()
+  const {
+    status,
+    overview,
+    containers,
+    error,
+    refreshError,
+    overviewError,
+    refreshing,
+    reload,
+    updateContainer,
+  } = useDashboardData()
   const { toast } = useToast()
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
@@ -314,9 +323,9 @@ export function ContainersScreen() {
           </p>
         </div>
         <div className="du-dashboard-tools">
-          {status === 'error' ? null : (
+          {status !== 'error' && overview ? (
             <SchedulerStatus overview={overview} running={run?.state === 'running'} />
-          )}
+          ) : null}
           <div className="du-dashboard-actions">
             <Button
               type="button"
@@ -343,7 +352,7 @@ export function ContainersScreen() {
               aria-label="Refresh containers"
               title="Refresh containers"
               onClick={refresh}
-              disabled={refreshing}
+              disabled={refreshing || status === 'loading'}
             >
               {refreshing ? <Spinner /> : <RefreshIcon />}
             </button>
@@ -351,13 +360,24 @@ export function ContainersScreen() {
         </div>
       </header>
 
-      {status !== 'error' ? (
+      {status !== 'error' && overview ? (
         <SummaryCards
           containers={containers}
           overview={overview}
           lastRun={run}
           loading={status === 'loading'}
         />
+      ) : null}
+
+      {status !== 'error' && overviewError ? (
+        <div className="du-alert" role="alert">
+          <div>
+            <strong>Summary and schedule data are unavailable.</strong> {overviewError}
+          </div>
+          <Button type="button" variant="secondary" size="sm" onClick={refresh}>
+            Retry
+          </Button>
+        </div>
       ) : null}
 
       {refreshError ? (

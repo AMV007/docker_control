@@ -131,6 +131,15 @@ func TestSingleCheckAndFailure(t *testing.T) {
 	if summary.Failed != 1 {
 		t.Fatalf("failure summary = %+v", summary)
 	}
+	lastRun, err := rt.store.LastRun()
+	if err != nil || lastRun == nil {
+		t.Fatalf("last run = %+v, %v", lastRun, err)
+	}
+	if lastRun.Trigger != model.TriggerManual || lastRun.Kind != model.RunCheck ||
+		lastRun.Result != model.RunResultCompletedWithErrors ||
+		len(lastRun.Problems) != 1 || lastRun.Problems[0] != "broken" {
+		t.Fatalf("last run = %+v", lastRun)
+	}
 
 	select {
 	case event := <-rt.notifier.events:
