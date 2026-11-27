@@ -23,6 +23,7 @@ describe('App authentication flows', () => {
       await screen.findByRole('heading', { name: 'Create your admin password' }),
     ).toBeInTheDocument()
 
+    fireEvent.change(screen.getByLabelText('Setup token'), { target: { value: 'test-setup-token' } })
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'longenough1' } })
     fireEvent.change(screen.getByLabelText('Confirm password'), {
       target: { value: 'longenough1' },
@@ -35,7 +36,10 @@ describe('App authentication flows', () => {
     expect(setupCall).toBeDefined()
     const init = setupCall?.[1] as RequestInit
     expect(new Headers(init.headers).get('X-DockUp-Request')).toBe('1')
-    expect(JSON.parse(String(init.body))).toEqual({ password: 'longenough1' })
+    expect(JSON.parse(String(init.body))).toEqual({
+      password: 'longenough1',
+      token: 'test-setup-token',
+    })
   })
 
   it('validates setup password length and confirmation', async () => {
@@ -160,6 +164,23 @@ describe('App authentication flows', () => {
     fireEvent.keyDown(signOut, { key: 'Escape' })
     expect(screen.queryByRole('menuitem')).not.toBeInTheDocument()
     expect(trigger).toHaveFocus()
+  })
+
+  it('returns to login when a protected request reports an expired session', async () => {
+    mockFetch((url) => {
+      if (url === '/api/session') {
+        return jsonResponse({ ...session, authenticated: true })
+      }
+      if (url.startsWith('/api/overview') || url === '/api/containers') {
+        return jsonResponse({ error: 'authentication required', code: 'unauthorized' }, { status: 401 })
+      }
+      throw new Error(`unexpected request ${url}`)
+    })
+
+    renderApp('/containers')
+    expect(await screen.findByRole('heading', { name: 'Sign in to DockUp' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/login')
+    expect(window.location.search).toContain('next=')
   })
 
   it('redirects unauthenticated routes to login and keeps the requested path', async () => {

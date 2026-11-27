@@ -4,28 +4,43 @@ set -eu
 ROOT="$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 VERSION="$(cat VERSION)"
-STAGE="$ROOT/build/spk"
+ARCH="${1:-x86_64}"
+BIN="${2:-$ROOT/build/dockup-$ARCH}"
+case "$ARCH" in
+  x86_64)
+    INFO_ARCH="apollolake avoton braswell broadwell broadwellnk broadwellnkv2 broadwellntbap bromolow denverton epyc7002 epyc7003 epyc7003ntb geminilake geminilakenk grantley icelaked kvmx64 purley r1000 r1000nk v1000 v1000nk"
+    ;;
+  aarch64)
+    INFO_ARCH="rtd1296 rtd1619b armada37xx"
+    ;;
+  *)
+    echo "Unsupported SPK architecture: $ARCH" >&2
+    exit 1
+    ;;
+esac
+STAGE="$ROOT/build/spk/$ARCH"
 ROOT_DIR="$STAGE/root"
 TARGET_DIR="$STAGE/package"
 OUT_DIR="$ROOT/build/dist"
-OUT="$OUT_DIR/dockup-$VERSION-x86_64.spk"
+OUT="$OUT_DIR/dockup-$VERSION-$ARCH.spk"
 
-if [ ! -x "$ROOT/build/dockup" ]; then
-  echo "build/dockup is missing; run make build first" >&2
+if [ ! -x "$BIN" ]; then
+  echo "$BIN is missing; build the $ARCH binary first" >&2
   exit 1
 fi
 
 rm -rf "$STAGE"
 mkdir -p "$ROOT_DIR" "$TARGET_DIR/ui" "$TARGET_DIR/port_conf" "$OUT_DIR"
 
-install -m 0755 "$ROOT/build/dockup" "$TARGET_DIR/dockup"
+install -m 0755 "$BIN" "$TARGET_DIR/dockup"
 cp -R "$ROOT/packaging/ui/." "$TARGET_DIR/ui/"
 install -m 0644 "$ROOT/packaging/port_conf/dockup.sc" "$TARGET_DIR/port_conf/dockup.sc"
 find "$TARGET_DIR" -type d -exec chmod 0755 {} +
 find "$TARGET_DIR" -type f -exec chmod 0644 {} +
 chmod 0755 "$TARGET_DIR/dockup"
 
-install -m 0644 "$ROOT/packaging/INFO" "$ROOT_DIR/INFO"
+sed "s/^arch=\"[^\"]*\"$/arch=\"$INFO_ARCH\"/" "$ROOT/packaging/INFO" >"$ROOT_DIR/INFO"
+chmod 0644 "$ROOT_DIR/INFO"
 install -m 0644 "$ROOT/packaging/PACKAGE_ICON.PNG" "$ROOT_DIR/PACKAGE_ICON.PNG"
 install -m 0644 "$ROOT/packaging/PACKAGE_ICON_256.PNG" "$ROOT_DIR/PACKAGE_ICON_256.PNG"
 cp -R "$ROOT/packaging/conf" "$ROOT_DIR/conf"

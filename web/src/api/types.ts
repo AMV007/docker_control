@@ -63,6 +63,7 @@ export interface Container {
   unsafeReason?: string
   labels?: Record<string, string>
   check: CheckResult
+  problem?: boolean
 }
 
 export interface ContainersResponse {

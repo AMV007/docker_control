@@ -13,16 +13,16 @@
 - recreates containers with the same configuration and rolls back automatically when the new container fails its health check;
 - reports results through DSM notifications, Telegram or a webhook and keeps an update history.
 
-**First minute:** install the `.spk` → open the DSM icon → create a password → see the container list with update status → tick the containers to keep updated → set a nightly window. The dashboard shows the next run and what will change.
+**First minute:** install the `.spk` → open the DSM icon → enter the one-time setup token from the package `var` directory → create a password → see the container list with update status → tick the containers to keep updated → set a nightly window. The dashboard shows the next run and what will change.
 
 **Engagement:** the dashboard is worth reopening because it answers "what is outdated, what happened last night, and is everything healthy" in one screen, and because automatic rollback makes hands-off updates safe.
 
 ## 2. Platform and constraints
 
-- Synology DSM 7.2, x86_64, Container Manager with Docker Engine 24+.
+- Synology DSM 7.2 on x86_64 or aarch64, Container Manager with Docker Engine 24+. ARMv7 is not supported because Synology Container Manager is not available for 32-bit ARM NAS models.
 - Distributed as an SPK package; the background service runs as root to access `/var/run/docker.sock`.
 - Web UI at `http://<nas>:8099`, English UI, its own login (no DSM SSO).
-- Data and logs live under `/var/packages/dockup/var`.
+- Data and logs live under `/var/packages/dockup/var`. The first-run setup token lives at `/var/packages/dockup/var/setup.token`, is created with mode 0600 while no password exists, and is removed after setup.
 - Development environment has neither Docker nor DSM. Verification uses unit tests, a fake Docker engine and Playwright E2E; the user validates the final `.spk` on the NAS.
 - No cloud dependency. Outbound traffic only for registry checks and configured notification channels.
 
@@ -44,6 +44,7 @@ Containers carrying `com.docker.compose.project` labels are listed, grouped and 
 The list can be searched by name, image or project and filtered by All, Enabled, Updates available and Problems.
 - **WHEN** the user types a query **THEN** matching is case-insensitive across name, image and project
 - **WHEN** a filter is active **THEN** the summary counts stay global while the rows are filtered
+- **WHEN** the Problems filter is active **THEN** it includes current check failures, `unhealthy` or `dead` containers, and containers named in the last completed run's problem list
 
 #### FR-3.1.4 Container details
 A details panel shows image reference, local image ID/digest, remote digest, state, health, restart policy, project, relevant labels and recent update history.
@@ -192,9 +193,11 @@ Container details show the most recent history entries for that container.
 ### 3.7 Access and settings
 
 #### FR-3.7.1 First-run setup
-Until an admin password is set, the UI offers only the setup screen.
-- **WHEN** the package is opened for the first time **THEN** the user creates a password (minimum 10 characters, confirmation required)
-- **WHEN** a password already exists **THEN** the setup endpoint is rejected and the login screen is shown
+Until an admin password is set, the UI offers only the setup screen; setup requires a one-time local token in addition to the new password.
+- **WHEN** the package is opened for the first time **THEN** the user reads the token from `/var/packages/dockup/var/setup.token` and creates a password (minimum 10 characters, confirmation required)
+- **WHEN** the setup token is missing or wrong **THEN** the setup request is rejected without creating a password
+- **WHEN** a password already exists **THEN** the stale token file is deleted, the setup endpoint is rejected and the login screen is shown
+- **WHEN** setup succeeds **THEN** the token file is deleted and a session cookie is issued
 
 #### FR-3.7.2 Sessions
 Access requires a login; sessions use an HttpOnly, SameSite cookie valid for 30 days.
@@ -220,7 +223,7 @@ The UI supports light, dark and system themes, works from 360 px width, and is k
 ### 3.8 Package lifecycle
 
 #### FR-3.8.1 Installation
-The `.spk` installs through Package Center (manual install) on DSM 7.2 x86_64, starts automatically, and adds a DSM main-menu icon that opens the UI.
+The `.spk` installs through Package Center (manual install) on DSM 7.2 for x86_64 or aarch64, starts automatically, and adds a DSM main-menu icon that opens the UI. The package matching the NAS CPU architecture is required; `INFO.arch` lists the corresponding DSM 7.2 platform codes.
 - **WHEN** installation finishes **THEN** the service is running and port 8099 responds
 - **WHEN** the DSM icon is clicked **THEN** the UI opens in a browser window
 
@@ -242,17 +245,17 @@ The fake engine is available only with an explicit `--fake-engine` flag for deve
 
 ## 4. Non-functional requirements
 
-- **NFR-1 Security:** the service runs as root only for Docker socket access; password hashing uses bcrypt; secrets are never logged or returned; all mutations are CSRF-protected; Docker API calls are restricted to the operations listed in architecture.md.
-- **NFR-2 Reliability:** a failed update never leaves the original container removed; the database uses transactions; concurrent runs are prevented; update steps are idempotent on retry.
+- **NFR-1 Security:** the service runs as root only for Docker socket access; password hashing uses bcrypt; secrets are never logged or returned; the one-time setup token is stored with mode 0600 and only its path is logged; all mutations are CSRF-protected; responses enforce a strict same-origin Content-Security-Policy; Docker API calls are restricted to the operations listed in architecture.md.
+- **NFR-2 Reliability:** a failed update never leaves the original container removed; a persisted update journal restores an original container after a service crash; the database uses transactions; concurrent runs are prevented; update steps are idempotent on retry.
 - **NFR-3 Performance:** with 200 containers, the list API responds in under 2 s on the NAS, the UI first paint is under 1.5 s on LAN, memory stays below 128 MB and the binary is under 80 MB.
-- **NFR-4 Compatibility:** DSM 7.2 x86_64, Docker Engine 20.10+ (API 1.41+), compose v2 project labels, Docker Hub / GHCR / generic registry v2 with anonymous or basic auth.
+- **NFR-4 Compatibility:** DSM 7.2 on x86_64 or aarch64, Docker Engine 20.10+ (API 1.41+), compose v2 project labels, Docker Hub / GHCR / generic registry v2 with anonymous or basic auth.
 - **NFR-5 Observability:** structured logs (`slog` JSON) include a run ID; every update attempt is traceable from UI to log.
-- **NFR-6 Testability:** unit tests cover the recreate planner, scheduler window math, auth, store, notifiers and API handlers; Playwright covers the main flows against the fake engine; an SPK structure validator runs in the build; a real-Docker E2E script is provided for a Docker host.
+- **NFR-6 Testability:** unit tests cover the recreate planner, scheduler window math, auth including the setup token, the update journal and crash recovery, store, notifiers and API handlers; Playwright covers the main flows against the fake engine; an SPK structure validator runs in the build; a real-Docker E2E script is provided for a Docker host.
 - **NFR-7 Accessibility:** semantic landmarks, labeled controls, visible focus, contrast AA, keyboard-only operation of the main flows.
 
 ## 5. Out of scope
 
-- DSM 6 and ARM builds; only the x86_64 SPK is built.
+- DSM 6 and CPU architectures other than x86_64 and aarch64, including ARMv7 (Synology Container Manager is not available for it); only the two supported SPK variants are built.
 - Docker Swarm services and tasks.
 - Editing or regenerating compose files; updating a whole project as one unit (project containers are updated individually in v1).
 - Image and volume pruning.

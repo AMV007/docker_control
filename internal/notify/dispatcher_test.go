@@ -440,3 +440,42 @@ func TestDeliveryIsolation(t *testing.T) {
 		t.Fatalf("webhook requests = %d", webhookRequests)
 	}
 }
+
+func TestWebhookDoesNotFollowCrossHostRedirect(t *testing.T) {
+	var leaked string
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		leaked = r.Header.Get("X-DockUp-Secret")
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer target.Close()
+
+	redirector := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, target.URL, http.StatusTemporaryRedirect)
+	}))
+	defer redirector.Close()
+
+	settings := model.DefaultSettings()
+	settings.Notifications.Webhook = model.WebhookChannel{
+		Enabled: true,
+		URL:     redirector.URL,
+		Secret:  "header-secret",
+	}
+	settings.Notifications.Events.Installed = true
+
+	d := New(staticSettings(settings), testLogger(),
+		WithHTTPClient(&http.Client{Timeout: time.Second}),
+		WithNow(func() time.Time { return testNow }),
+	)
+	d.Notify(context.Background(), installedEvent())
+
+	if leaked != "" {
+		t.Fatalf("webhook secret reached redirect target: %q", leaked)
+	}
+	status := d.Status()[ChannelWebhook]
+	if status.OK {
+		t.Fatal("redirected webhook should fail")
+	}
+	if strings.Contains(status.Error, "header-secret") {
+		t.Fatalf("status leaks secret: %q", status.Error)
+	}
+}

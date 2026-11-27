@@ -2,7 +2,7 @@
 
 ## Current state
 
-All 18 plan steps are done. The final audit confirms the fake-engine demo, updater/rollback pipeline, scheduler, notifiers, auth, history, responsive UI and DSM 7.2 x86_64 SPK against the requirement matrix in `docs/verification.md`. `make build test lint e2e spk` is green, including the 200-container performance check, run-ID log assertions and the packaging validator inside `make spk`. External NAS checks are listed in `docs/verification.md`; they need the user environment.
+Steps 1–22 are done. The review-fix pass added the one-time setup token, a persisted update journal with startup recovery and cancellation-safe rollback, shared problem semantics, an expired-session redirect, resilient log rotation, SPA asset 404s, cross-host webhook redirect protection, an overview fast mode and hardened lifecycle PID/health/stop handling. Step 20 adds x86_64 and aarch64 SPK variants with Synology platform lists, bounded Docker list inspections, a strict CSP and an MIT source license; step 21 documents manual and SynoCommunity installation plus the spksrc publication workflow; step 22 adds the root `build.sh` wrapper for local SPK builds. The service still runs as root for the Docker socket. The fake-engine demo, updater/rollback pipeline, scheduler, notifiers, auth, history, responsive UI and both SPK variants are covered by `docs/verification.md`. `make build test lint e2e spk`, `go test -race ./...` and shell syntax checks are green; the Playwright suite includes setup-token entry and the packaging validator runs inside `make spk`. External NAS checks are listed in `docs/verification.md`; they need the user environment.
 
 ## Implementation plan
 
@@ -114,9 +114,33 @@ All 18 plan steps are done. The final audit confirms the fake-engine demo, updat
   - **Files:** all, docs.
   - **Done:** (1) Added `docs/verification.md` with a row for every FR/NFR, evidence and external acceptance items. (2) Rechecked the prior review report: the dashboard races, timezone, local/check-error timestamps, manual last-run persistence, stored-status normalization and overview isolation are fixed; no new critical findings. (3) Security audit found no secret/CSRF/auth regressions; Docker calls remain restricted to the documented operations. (4) Fixed NFR-5 traceability by adding `run_id` to updater and run-manager failure logs, with `TestUpdateLogsIncludeRunID`; history already exposes `runId`. (5) Made `make spk` run `validate-spk` so the structure validator is part of the build (NFR-6). (6) Added a 200-container API timing test; measured 8 ms end-to-end, 16.7 MB RSS with 200 fake containers, 72 ms local first content paint and a 10.3 MB static binary. (7) Re-ran `make build test lint e2e spk`, all green, plus `go test -race ./...`; runtime rotation and packaged start/health/crash/stop/restart were exercised. (8) Docs corrected for the actual package layout, logging semantics, test commands and remaining NAS checks.
 
+- [x] 19. Post-review hardening
+  - **Goal:** fix the findings from the independent full-project review and verify the modified tree end to end.
+  - **Requirements:** FR-3.1.3, FR-3.3.5, FR-3.6.2, FR-3.7.1, FR-3.7.2, FR-3.8.2, FR-3.8.4, NFR-1, NFR-2, NFR-6.
+  - **Files:** `internal/auth/setup_token*`, `internal/model/update_journal.go`, `internal/store/journal.go`, `internal/updater/`, `internal/httpapi/`, `internal/webui/`, `internal/logging/`, `internal/notify/`, `packaging/scripts/start-stop-status`, `web/src/`, `docs/`.
+  - **Done:** setup now requires a 0600 one-time token and removes it after use/stale password; updates journal before stop/rename and reconcile at startup (including Docker-unavailable retention); stop/rename cancellation uses detached recovery; dashboard card/filter share one problem predicate and `/api/overview?containers=false` removes the duplicate list; expired sessions redirect to Login with `next`; rotation recovers from reopen failure; missing hashed assets return 404; cross-host webhook redirects are refused; lifecycle checks PID ownership/health and escalates TERM/KILL. Added focused Go/Vitest/Playwright coverage. `make build test lint e2e spk`, `go test -race ./...` and `sh -n` pass; 66 Vitest and 8 Playwright tests green. Docs and `my_branch_review_report.txt` status updated; real Docker/DSM/NAS checks remain external.
+
+- [x] 20. Multi-architecture packaging and final hardening
+  - **Goal:** ship installable SPKs for x86_64 and aarch64, close the remaining local review items and prepare the source for publication.
+  - **Requirements:** FR-3.8.1, NFR-1, NFR-3, NFR-4, NFR-6.
+  - **Files:** `Makefile`, `packaging/build-spk.sh`, `packaging/validate-spk.sh`, `packaging/INFO`, `internal/docker/client.go`, `internal/docker/client_test.go`, `internal/httpapi/middleware.go`, `internal/httpapi/security_test.go`, `web/index.html`, `web/public/theme-preflight.js`, `LICENSE`, `README.md`, `AGENTS.md`, `docs/`.
+  - **Done:** `make spk` cross-compiles static `x86_64` and `aarch64` binaries and builds `dockup-<version>-<arch>.spk` for each; `INFO.arch` gets the matching Synology platform list, and the validator checks that list, the ELF class/machine and the embedded version string instead of executing cross binaries. The Docker list now uses an eight-worker bounded inspect pool and one image inspect per image ID, with concurrency and deduplication tests. A strict CSP (`script-src 'self'`, no inline scripts) is served on every response; the theme preflight moved to `web/public/theme-preflight.js`, with a header test. The source is MIT licensed. Root remains because the Docker socket has no verified non-root path; SynoCommunity still requires a source-based spksrc port and maintainer pre-approval.
+
+- [x] 21. Installation and publication documentation
+  - **Goal:** make the two supported installation routes and the SynoCommunity submission path explicit.
+  - **Requirements:** FR-3.8.1, NFR-4, NFR-6.
+  - **Files:** `README.md`, `docs/TZ.md`, `docs/architecture.md`, `docs/memory.md`, `docs/STATUS.md`, `docs/verification.md`.
+  - **Done:** README now has separate “Manual SPK install (without SynoCommunity)” and “Install from SynoCommunity” sections, including Package Sources, DSM 7 warnings, setup-token flow, manual-update expectations and the architecture table. The “Publish to SynoCommunity” section explains that `packages.synocommunity.com` is generated from `SynoCommunity/spksrc`, lists the public-source/license/spksrc/root blockers, and gives the fork/branch, `ARCH=x64|aarch64` build, real-DSM testing, PR, CI publication and maintainer activation flow. The local ARM64 package label and spksrc `ARCH` use `aarch64` (Synology calls the family `armv8`), and local `INFO.arch` now uses the DSM 7.2 platform lists required by Package Center. ARMv7 was dropped because Synology Container Manager is not available for 32-bit ARM NAS models, so that package could not use Docker.
+
+- [x] 22. Root local-build wrapper
+  - **Goal:** make local SPK builds one command, with architecture selection and output checks.
+  - **Requirements:** NFR-6.
+  - **Files:** `build.sh`, `README.md`, `AGENTS.md`, `docs/architecture.md`, `docs/memory.md`, `docs/STATUS.md`, `docs/verification.md`.
+  - **Done:** `./build.sh` builds both supported SPKs by default; `./build.sh x86_64`, `./build.sh aarch64`, `./build.sh all` and `--clean` are supported. It validates arguments, checks `make`/Node/npm, runs `make tools`, delegates to `make spk`, and fails if an expected package is missing. It prints file sizes and SHA-256 hashes.
+
 ## Backlog
 
-- ARM (armv8/armv7) builds and package variants.
+- SynoCommunity `spksrc` port, source-based CI build and maintainer pre-approval; the current rooted prebuilt multi-arch SPKs are not a substitute.
 - Update a whole compose project as one unit with `depends_on` ordering.
 - Optional image pruning and old-layer cleanup.
 - Email and native Slack notifiers.
@@ -128,6 +152,10 @@ All 18 plan steps are done. The final audit confirms the fake-engine demo, updat
 
 ## Journal
 
+- 2026-11-27: Step 22 complete — root `./build.sh` wrapper with both-arch default, single-arch/all selection, `--clean`, and size/SHA-256 output; docs updated.
+- 2026-11-27: Step 21 complete — README manual/SynoCommunity install and spksrc publication workflow; ARM64 label corrected to `aarch64`, `INFO.arch` switched to Synology platform lists, and ARMv7 dropped because Container Manager has no 32-bit ARM package.
+- 2026-11-27: Step 20 complete — multi-arch SPK packaging (x86_64/aarch64), bounded Docker inspect concurrency, strict CSP with external theme preflight, MIT license, docs and review-report status updated; `make spk` builds and validates all variants.
+- 2026-11-27: Step 19 complete — post-review hardening: setup token, update journal/crash recovery, cancellation-safe stop/rename, shared problem predicate/fast overview, 401 session redirect, rotation/asset/webhook/lifecycle fixes; 66 Vitest and 8 Playwright tests, `make build test lint e2e spk`, race tests and shell syntax green; docs updated.
 - 2026-11-27: Step 15 complete — responsive audit fixed the 768 px table clipping by switching rows to cards below 1024 px and hiding Last update at 1024–1139 px; 360 px wrapping/filter fixes; dark-theme accent/checkbox contrast and dialog/account-menu focus; toast/empty-state polish; 63 Vitest tests green.
 - 2026-11-27: Step 14 complete — tabbed settings with save/discard and dirty tracking, schedule/health validation, notification and registry test buttons, masked secrets, password change/logout-all, runtime About data; inactive panels stay mounted but hidden, tabs wrap at narrow widths; 62 Vitest tests green and browser-verified at desktop and mobile widths.
 - 2026-11-27: Step 13 complete — full-height container details panel with fresh inspect data, policy/actions and recent history; History route with container/status filters, pagination, entry details and live refresh; 50 Vitest tests green.

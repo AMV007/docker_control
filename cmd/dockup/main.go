@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -82,6 +83,19 @@ func run() error {
 	}
 	defer db.Close()
 
+	authManager := auth.New(db)
+	hasPassword, err := authManager.HasPassword()
+	if err != nil {
+		return fmt.Errorf("read admin password state: %w", err)
+	}
+	setupToken, err := auth.EnsureSetupToken(filepath.Join(filepath.Dir(*dataPath), "setup.token"), hasPassword)
+	if err != nil {
+		return fmt.Errorf("prepare setup token: %w", err)
+	}
+	if !hasPassword {
+		logger.Info("first-run setup token available", "path", setupToken.Path())
+	}
+
 	var engine docker.Engine
 	checker := registry.NewChecker(logger).Check
 	if *fakeEngine {
@@ -103,11 +117,15 @@ func run() error {
 	if logPath == "" && !*fakeEngine {
 		logPath = "/var/packages/dockup/var/dockup.log"
 	}
+	updatePipeline := updater.New(engine, db, logger)
+	if err := updatePipeline.Recover(ctx); err != nil {
+		logger.Error("recover interrupted update", "error", err)
+	}
 	dispatcher := notify.New(db.Settings, logger)
 	runs := runmgr.New(runmgr.Config{
 		Engine:   engine,
 		Store:    db,
-		Updater:  updater.New(engine, db, logger),
+		Updater:  updatePipeline,
 		Checker:  checker,
 		Notifier: dispatcher,
 		Logger:   logger,
@@ -125,23 +143,27 @@ func run() error {
 	}()
 
 	api := httpapi.New(httpapi.Config{
-		Auth:     auth.New(db),
-		Store:    db,
-		Engine:   engine,
-		Notifier: dispatcher,
-		Runs:     runs,
-		Shutdown: ctx.Done(),
-		Logger:   logger,
-		Version:  version.Version,
-		Demo:     *fakeEngine,
-		DataPath: *dataPath,
-		LogPath:  logPath,
+		Auth:       authManager,
+		SetupToken: setupToken,
+		Store:      db,
+		Engine:     engine,
+		Notifier:   dispatcher,
+		Runs:       runs,
+		Shutdown:   ctx.Done(),
+		Logger:     logger,
+		Version:    version.Version,
+		Demo:       *fakeEngine,
+		DataPath:   *dataPath,
+		LogPath:    logPath,
 	})
 
 	server := &http.Server{
 		Addr:              fmt.Sprintf(":%d", *port),
 		Handler:           api.Handler(webui.Handler()),
 		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    1 << 20,
 	}
 
 	errCh := make(chan error, 1)

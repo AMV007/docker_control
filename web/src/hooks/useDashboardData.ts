@@ -44,7 +44,7 @@ async function fetchDashboard(): Promise<{
   containers: Result<Container[]>
 }> {
   const [overview, list] = await Promise.all([
-    settle(api.overview(), 'DockUp could not load summary data.'),
+    settle(api.overview(false), 'DockUp could not load summary data.'),
     settle(api.containers(), 'DockUp could not load the container list.'),
   ])
   if (!list.ok) {

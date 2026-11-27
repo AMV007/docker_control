@@ -19,11 +19,12 @@ DockUp shows every container from Container Manager — standalone and compose P
 
 - Backend: Go (stdlib HTTP, `log/slog`), Docker SDK, `go-containerregistry`, bbolt.
 - Frontend: React 19, TypeScript, Vite, React Router, plain CSS.
-- Packaging: Synology SPK (DSM 7.2, x86_64).
+- Packaging: Synology SPK (DSM 7.2; x86_64 and aarch64 variants).
 
 ## Repository layout
 
 ```
+build.sh            local SPK build wrapper
 cmd/dockup/         service entry point
 internal/           backend packages (see docs/architecture.md)
 web/                React app
@@ -37,15 +38,17 @@ scripts/            real-Docker E2E helper
 Prerequisites: Linux, Node.js 20+, Go 1.26+. Docker is optional (needed only for the real-Docker E2E script).
 
 ```sh
-make tools     # checks/installs local Go toolchain if needed (see Makefile)
-make dev-api   # backend on :8099 with --fake-engine
-make dev-web   # Vite dev server with API proxy
-make test      # Go + Vitest + frontend type checks
-make lint      # go vet, gofmt check, ESLint, tsc
-make build     # static binary + embedded UI in build/
-make e2e       # Playwright against the seeded fake engine
-make spk       # build/dist/dockup-<version>-x86_64.spk
-make validate-spk  # rebuild and validate the SPK structure and metadata
+./build.sh             # build both SPK packages (installs Go/UI deps as needed)
+./build.sh x86_64      # build one SPK
+make tools             # checks/installs local Go toolchain if needed (see Makefile)
+make dev-api           # backend on :8099 with --fake-engine
+make dev-web           # Vite dev server with API proxy
+make test              # Go + Vitest + frontend type checks
+make lint              # go vet, gofmt check, ESLint, tsc
+make build             # static binary + embedded UI in build/
+make e2e               # Playwright against the seeded fake engine
+make spk               # build/dist/dockup-<version>-{x86_64,aarch64}.spk
+make validate-spk      # rebuild and validate all SPK variants
 ```
 
 Run without Docker using the seeded fake engine:
@@ -54,11 +57,11 @@ Run without Docker using the seeded fake engine:
 ./build/dockup --fake-engine --port 8099
 ```
 
-Demo mode stores its database in `data/dockup.db`. Use `--data /path/to/dockup.db` to override it. The first browser visit asks for an admin password (minimum 10 characters); there is no default password.
+Demo mode stores its database in `data/dockup.db`. Use `--data /path/to/dockup.db` to override it. The first browser visit asks for a one-time setup token and an admin password (minimum 10 characters); there is no default password. Read the token with `cat data/setup.token` (the service logs its path). The file is created with mode 0600 and removed after setup.
 
 `--fake-engine` seeds five containers (a three-service storefront project, a worker that always fails its post-update health check, and an unsafe auto-remove mailer), deterministic registry checks, auto-update policies, schedule settings and a previous run. Every response is marked `demo: true` and the UI shows the demo banner.
 
-`make e2e` starts a fresh demo instance on port 8098, resets `build/e2e/`, and runs Playwright against Chromium. The browser is downloaded once into `$HOME/.cache/ms-playwright`; override `E2E_BROWSERS_PATH` if browsers live elsewhere. It covers setup, login, listing, policy toggles, checks, a successful update, a rolled-back update, history, settings, themes and the 360 px mobile layout.
+`make e2e` starts a fresh demo instance on port 8098, resets `build/e2e/`, and runs Playwright against Chromium. The browser is downloaded once into `$HOME/.cache/ms-playwright`; override `E2E_BROWSERS_PATH` if browsers live elsewhere. The E2E test reads the generated `build/e2e/setup.token`. It covers setup, login, listing, policy toggles, checks, a successful update, a rolled-back update, history, settings, themes and the 360 px mobile layout.
 
 ### Real-Docker E2E
 
@@ -66,20 +69,75 @@ Demo mode stores its database in `data/dockup.db`. Use `--data /path/to/dockup.d
 
 ## Install on Synology
 
-Prerequisite: DSM 7.2 on x86_64 with Docker or Container Manager installed and its socket available at `/var/run/docker.sock`.
+Prerequisite: DSM 7.2 with Docker or Container Manager installed and its socket available at `/var/run/docker.sock`. Choose the package matching the NAS CPU:
 
-1. Build `dockup-<version>-x86_64.spk` with `make spk` (or download it from `build/dist/`).
-2. DSM → Package Center → Settings → set the trust level to allow packages from any publisher (the SPK is not signed by Synology).
-3. Package Center → Manual Install → choose the `.spk` → agree to the unsigned-package warning.
-4. Open DockUp from the DSM main menu (or `http://<nas>:8099`) and create the admin password.
-5. Tick the containers to keep updated and set a schedule/window in Settings.
+| NAS CPU | Package | Synology `INFO.arch` platforms |
+| --- | --- | --- |
+| Intel/AMD 64-bit | `dockup-<version>-x86_64.spk` | `apollolake`, `geminilake`, `r1000`, `v1000`, `kvmx64`, ... |
+| 64-bit ARM (Synology `armv8`) | `dockup-<version>-aarch64.spk` | `rtd1296`, `rtd1619b`, `armada37xx` |
 
-Package Center can start, stop and report the service. On an upgrade, the database and logs under `/var/packages/dockup/var/` are preserved. Runtime logs are written to `/var/packages/dockup/var/dockup.log` and rotated at 5 MB, keeping three files; the database is `/var/packages/dockup/var/dockup.db`. The packaged service always starts without `--fake-engine`.
+`make spk` builds both variants in `build/dist/`. The `INFO.arch` field lists the matching DSM 7.2 platform codes, not just a single CPU name; `make validate-spk` checks the list and the ELF architecture.
+
+ARMv7 is not supported: Synology Container Manager ships only x86_64 and armv8 packages, and the older Docker package is x86_64-only. A 32-bit ARM package would install but could not talk to Docker.
+
+### A. Manual SPK install (without SynoCommunity)
+
+1. Build the package on a Linux x86_64 machine with `./build.sh` (or `make spk`), or copy the matching `.spk` from `build/dist/`.
+2. In DSM, open **Package Center → Manual Install**, select the `.spk`, and accept the third-party/unsigned-package warning. DSM 7 always shows a warning for packages that are not signed by Synology. If an older DSM still exposes a trust-level setting, allow packages from any publisher; DSM 7 normally does not require this.
+3. Open **DockUp** from the DSM main menu (or `http://<nas>:8099`).
+4. Read the one-time token from `/var/packages/dockup/var/setup.token` in an SSH session with root access, enter it with the new admin password, and create the password. The file is root-only (0600), so File Station cannot read it. The token file is deleted after setup.
+5. Tick the containers to keep updated and set a schedule/window in **Settings**.
+
+Manual installs do not receive automatic package updates. Install a newer `.spk` over the old one; the database and logs under `/var/packages/dockup/var/` are preserved. The packaged service always starts without `--fake-engine`. Runtime logs are written to `/var/packages/dockup/var/dockup.log` and rotated at 5 MB, keeping three files; the database is `/var/packages/dockup/var/dockup.db`.
+
+### B. Install from SynoCommunity
+
+DockUp is **not published in SynoCommunity yet**. After the package is accepted there, installation is:
+
+1. **Package Center → Settings → Package Sources → Add**.
+2. Name: `SynoCommunity`; Location: `https://packages.synocommunity.com`.
+3. Open **Package Center → Community**, search for **DockUp**, and click **Install**.
+4. Accept the DSM 7 third-party warning and complete the setup-token flow from step A4.
+
+Packages installed this way are updated through Package Center. Do not add the repository expecting DockUp to appear until the submission described below has been merged and activated.
+
+## Publish to SynoCommunity
+
+`packages.synocommunity.com` is a package repository, not an upload target. You cannot upload an `.spk` there directly. Packages are built from source by the public [`SynoCommunity/spksrc`](https://github.com/SynoCommunity/spksrc) repository, then published and activated by SynoCommunity maintainers.
+
+### What must be true before submission
+
+- The source repository is public, has the MIT `LICENSE`, and has a reproducible build for the supported architectures.
+- The package is ported to spksrc: source lives in `cross/dockup` (Go build plus the React build) and package metadata/scripts/icons live in `spk/dockup`. The current local `make spk` output is a prebuilt convenience package; it is not a substitute for the spksrc source port.
+- The root/Docker-socket design is approved. The local package currently uses `"run-as": "root"` in `packaging/conf/privilege`; SynoCommunity normally uses `SERVICE_USER = auto` (`sc-dockup`). Because `/var/run/docker.sock` is root-owned, either get explicit maintainer approval for root or add a privileged helper/socket permission path. Do not submit the rooted package silently.
+- DSM 7.2 architectures are tested: `x64` (Intel/AMD) and `aarch64` (64-bit ARM). ARMv7 is not supported because Container Manager is not available for 32-bit ARM NAS models.
+
+### Submission workflow
+
+1. Ask maintainers first in a GitHub issue or the SynoCommunity Discord `#package-dev` channel, especially about Docker socket/root access.
+2. Fork `SynoCommunity/spksrc`, create a branch (for example `add-dockup`), and add:
+   - `cross/dockup/Makefile` using `mk/spksrc.cross-go.mk`, with `GO_SRC_DIR`, `GO_BUILD_ARGS`, and the frontend build step;
+   - `spk/dockup/Makefile` with `SPK_NAME = dockup`, `SPK_VERS`, `SPK_REV = 1`, `DEPENDS = cross/dockup`, `STARTABLE = yes`, `SERVICE_PORT = 8099`, `LICENSE = MIT`, and the service user decision;
+   - `spk/dockup/src/` lifecycle scripts, resource/port files, icons, and the main-menu configuration.
+3. Build the spksrc package for the supported archs (spksrc uses `x64`, not the local `x86_64` label):
+   ```sh
+   make -C spk/dockup ARCH=x64 TCVERSION=7.2
+   make -C spk/dockup ARCH=aarch64 TCVERSION=7.2
+   ```
+4. Install each built `.spk` from `packages/` on a matching DSM 7.2 NAS. Verify Package Center install/upgrade, start/stop, the setup token, Docker inventory, one update and one rollback, settings persistence and notifications.
+5. Commit with the `DockUp:` prefix, push, and open a pull request against `SynoCommunity/spksrc:master`. Follow the repository PR template and include the exact DSM/model/architecture test matrix. Address review comments with additional commits instead of force-pushing.
+6. After merge, SynoCommunity CI builds and publishes the packages; a maintainer activates the test build and then the version in the SynoCommunity admin panel. Users then install through option B.
+
+Useful references: [contributing](https://docs.synocommunity.com/contributing/), [build workflow](https://docs.synocommunity.com/developer-guide/basics/build-workflow/), [Go package type](https://docs.synocommunity.com/developer-guide/package-types/go/), [publishing](https://docs.synocommunity.com/developer-guide/publishing/), and [repository activation](https://docs.synocommunity.com/developer-guide/publishing/repository-activation/).
 
 ## Security
 
-- The service runs as root to access `/var/run/docker.sock`; the web UI is protected by a password (bcrypt), rate-limited login, signed HttpOnly session cookies and CSRF checks.
+- The service runs as root to access `/var/run/docker.sock`; the web UI is protected by a password (bcrypt), a one-time first-run setup token stored with mode 0600, rate-limited login, signed HttpOnly session cookies and CSRF checks. The setup token is never logged or returned by the API.
 - Bind the port to your LAN only or put DockUp behind the DSM reverse proxy with HTTPS. Do not expose port 8099 to the internet.
 - Secrets (Telegram token, registry passwords, webhook secret) are stored in a 0600 database and never returned by the API.
 
 See [docs/architecture.md](docs/architecture.md) for internals, [docs/TZ.md](docs/TZ.md) for requirements and [docs/verification.md](docs/verification.md) for verification evidence and the remaining NAS checks.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

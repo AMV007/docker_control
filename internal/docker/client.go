@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"sort"
+	"sync"
 	"time"
 
 	"github.com/docker/docker/api/types/container"
@@ -18,6 +19,51 @@ import (
 
 	"github.com/maxim/dockup/internal/model"
 )
+
+const listInspectWorkers = 8
+
+type batchResult[T any] struct {
+	value T
+	err   error
+}
+
+// batchInspect runs inspect calls concurrently while keeping the number of
+// in-flight Docker requests bounded.
+func batchInspect[T any](ctx context.Context, count, workers int, inspect func(context.Context, int) (T, error)) []batchResult[T] {
+	results := make([]batchResult[T], count)
+	if count == 0 {
+		return results
+	}
+	if workers < 1 {
+		workers = 1
+	}
+	if workers > count {
+		workers = count
+	}
+
+	jobs := make(chan int)
+	var wg sync.WaitGroup
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for index := range jobs {
+				if err := ctx.Err(); err != nil {
+					results[index] = batchResult[T]{err: err}
+					continue
+				}
+				value, err := inspect(ctx, index)
+				results[index] = batchResult[T]{value: value, err: err}
+			}
+		}()
+	}
+	for index := 0; index < count; index++ {
+		jobs <- index
+	}
+	close(jobs)
+	wg.Wait()
+	return results
+}
 
 // Client is the Docker Engine adapter.
 type Client struct {
@@ -68,31 +114,51 @@ func (c *Client) List(ctx context.Context) ([]model.Container, error) {
 		return nil, fmt.Errorf("list containers: %w", err)
 	}
 
-	digestCache := make(map[string][]string, len(summaries))
-	out := make([]model.Container, 0, len(summaries))
+	inspectResults := batchInspect(ctx, len(summaries), listInspectWorkers, func(ctx context.Context, index int) (container.InspectResponse, error) {
+		return c.cli.ContainerInspect(ctx, summaries[index].ID)
+	})
 
+	imageIDs := make([]string, 0, len(summaries))
+	seenImages := make(map[string]struct{}, len(summaries))
 	for _, summary := range summaries {
-		inspect, err := c.cli.ContainerInspect(ctx, summary.ID)
-		if err != nil {
-			if client.IsErrNotFound(err) {
-				continue
-			}
-			c.log.Warn("inspect container failed", "container", summary.ID, "error", err)
+		if summary.ImageID == "" {
 			continue
 		}
-
-		digests, ok := digestCache[summary.ImageID]
-		if !ok {
-			imageInfo, imageErr := c.cli.ImageInspect(ctx, summary.ImageID)
-			if imageErr != nil {
-				c.log.Warn("inspect image failed", "image", summary.ImageID, "error", imageErr)
-			} else {
-				digests = imageInfo.RepoDigests
-			}
-			digestCache[summary.ImageID] = digests
+		if _, ok := seenImages[summary.ImageID]; ok {
+			continue
 		}
+		seenImages[summary.ImageID] = struct{}{}
+		imageIDs = append(imageIDs, summary.ImageID)
+	}
+	imageResults := batchInspect(ctx, len(imageIDs), listInspectWorkers, func(ctx context.Context, index int) ([]string, error) {
+		imageInfo, err := c.cli.ImageInspect(ctx, imageIDs[index])
+		if err != nil {
+			return nil, err
+		}
+		return imageInfo.RepoDigests, nil
+	})
+	digestCache := make(map[string][]string, len(imageIDs))
+	for index, result := range imageResults {
+		if result.err != nil {
+			if ctx.Err() == nil {
+				c.log.Warn("inspect image failed", "image", imageIDs[index], "error", result.err)
+			}
+			continue
+		}
+		digestCache[imageIDs[index]] = result.value
+	}
 
-		out = append(out, MapInspect(inspect, digests))
+	out := make([]model.Container, 0, len(summaries))
+	for index, summary := range summaries {
+		result := inspectResults[index]
+		if result.err != nil {
+			if client.IsErrNotFound(result.err) || ctx.Err() != nil {
+				continue
+			}
+			c.log.Warn("inspect container failed", "container", summary.ID, "error", result.err)
+			continue
+		}
+		out = append(out, MapInspect(result.value, digestCache[summary.ImageID]))
 	}
 
 	sort.Slice(out, func(i, j int) bool {

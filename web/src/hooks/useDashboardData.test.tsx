@@ -57,13 +57,13 @@ describe('useDashboardData', () => {
     const containerPending: Deferred<Response>[] = []
     const fetchMock = vi.fn((input: RequestInfo | URL) => {
       const url = String(input)
-      if (initial && url === '/api/overview') {
+      if (initial && url.startsWith('/api/overview')) {
         return Promise.resolve(jsonResponse(makeOverview('initial')))
       }
       if (initial && url === '/api/containers') {
         return Promise.resolve(jsonResponse({ containers: [makeContainer('initial')] }))
       }
-      if (url === '/api/overview') {
+      if (url.startsWith('/api/overview')) {
         const pending = deferred<Response>()
         overviewPending.push(pending)
         return pending.promise

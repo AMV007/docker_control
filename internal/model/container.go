@@ -25,6 +25,7 @@ type Container struct {
 	UnsafeReason  string            `json:"unsafeReason,omitempty"`
 	Labels        map[string]string `json:"labels,omitempty"`
 	Check         CheckResult       `json:"check"`
+	Problem       bool              `json:"problem"`
 }
 
 // Port is a container port mapping.

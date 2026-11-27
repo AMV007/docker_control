@@ -450,3 +450,230 @@ func TestRollbackSurvivesCanceledContext(t *testing.T) {
 		t.Fatalf("restored container = %+v", restored)
 	}
 }
+
+type cancelStopEngine struct {
+	*fake.Engine
+	cancel context.CancelFunc
+	done   bool
+}
+
+func (e *cancelStopEngine) Stop(ctx context.Context, id string, timeout *int) error {
+	if err := e.Engine.Stop(ctx, id, timeout); err != nil {
+		return err
+	}
+	if !e.done {
+		e.done = true
+		e.cancel()
+		return context.Canceled
+	}
+	return nil
+}
+
+type cancelRenameEngine struct {
+	*fake.Engine
+	cancel context.CancelFunc
+	done   bool
+}
+
+func (e *cancelRenameEngine) Rename(ctx context.Context, id, name string) error {
+	if err := e.Engine.Rename(ctx, id, name); err != nil {
+		return err
+	}
+	if !e.done {
+		e.done = true
+		e.cancel()
+		return context.Canceled
+	}
+	return nil
+}
+
+type failingInspectEngine struct {
+	docker.Engine
+}
+
+func (e failingInspectEngine) Inspect(context.Context, string) (container.InspectResponse, error) {
+	return container.InspectResponse{}, errors.New("docker unavailable")
+}
+
+func TestUpdateRecoversWhenStopFailsAfterCancellation(t *testing.T) {
+	base := fake.New()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	engine := &cancelStopEngine{Engine: base, cancel: cancel}
+	st, err := store.Open(filepath.Join(t.TempDir(), "dockup.db"))
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	updater := New(engine, st, slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	base.AddContainer(testContainer("web", "nginx:1.27", true), []string{"nginx@" + oldDigest})
+	base.SetPull("nginx:1.27", docker.PullResult{ImageID: "sha256:new", RepoDigests: []string{"nginx@" + newDigest}}, nil)
+
+	entry, err := updater.Update(ctx, "web", Options{Trigger: model.TriggerManual})
+	if err == nil || !strings.Contains(err.Error(), "context canceled") {
+		t.Fatalf("error = %v", err)
+	}
+	if entry.Status != model.HistoryFailed {
+		t.Fatalf("status = %q message = %q", entry.Status, entry.Message)
+	}
+	restored, ok := base.Get("web")
+	if !ok || restored.ID != "old-web" || !restored.State.Running {
+		t.Fatalf("restored container = %+v", restored)
+	}
+	if journal, err := st.UpdateJournal(); err != nil || journal != nil {
+		t.Fatalf("journal = %+v, err = %v", journal, err)
+	}
+}
+
+func TestUpdateRecoversWhenRenameFailsAfterCancellation(t *testing.T) {
+	base := fake.New()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	engine := &cancelRenameEngine{Engine: base, cancel: cancel}
+	st, err := store.Open(filepath.Join(t.TempDir(), "dockup.db"))
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	updater := New(engine, st, slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	base.AddContainer(testContainer("web", "nginx:1.27", true), []string{"nginx@" + oldDigest})
+	base.SetPull("nginx:1.27", docker.PullResult{ImageID: "sha256:new", RepoDigests: []string{"nginx@" + newDigest}}, nil)
+
+	entry, err := updater.Update(ctx, "web", Options{Trigger: model.TriggerManual})
+	if err == nil || !strings.Contains(err.Error(), "context canceled") {
+		t.Fatalf("error = %v", err)
+	}
+	if entry.Status != model.HistoryFailed {
+		t.Fatalf("status = %q message = %q", entry.Status, entry.Message)
+	}
+	restored, ok := base.Get("web")
+	if !ok || restored.ID != "old-web" || !restored.State.Running {
+		t.Fatalf("restored container = %+v", restored)
+	}
+	containers, err := base.List(context.Background())
+	if err != nil {
+		t.Fatalf("list containers: %v", err)
+	}
+	for _, container := range containers {
+		if strings.Contains(container.Name, "dockup-old") {
+			t.Fatalf("backup container still exists: %s", container.Name)
+		}
+	}
+	if journal, err := st.UpdateJournal(); err != nil || journal != nil {
+		t.Fatalf("journal = %+v, err = %v", journal, err)
+	}
+}
+
+func TestRecoverRestoresRenamedContainer(t *testing.T) {
+	base := fake.New()
+	st, err := store.Open(filepath.Join(t.TempDir(), "dockup.db"))
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	updater := New(base, st, slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	base.AddContainer(testContainer("web", "nginx:1.27", true), []string{"nginx@" + oldDigest})
+	if err := base.Stop(context.Background(), "old-web", nil); err != nil {
+		t.Fatalf("stop: %v", err)
+	}
+	if err := base.Rename(context.Background(), "old-web", "web-dockup-old-123"); err != nil {
+		t.Fatalf("rename: %v", err)
+	}
+	if err := st.SaveUpdateJournal(model.UpdateJournal{
+		OriginalName: "web",
+		OriginalID:   "old-web",
+		BackupName:   "web-dockup-old-123",
+		Running:      true,
+		Phase:        "replacing",
+	}); err != nil {
+		t.Fatalf("save journal: %v", err)
+	}
+
+	if err := updater.Recover(context.Background()); err != nil {
+		t.Fatalf("recover: %v", err)
+	}
+	restored, ok := base.Get("web")
+	if !ok || restored.ID != "old-web" || !restored.State.Running {
+		t.Fatalf("restored container = %+v", restored)
+	}
+	if journal, err := st.UpdateJournal(); err != nil || journal != nil {
+		t.Fatalf("journal = %+v, err = %v", journal, err)
+	}
+}
+
+func TestRecoverRemovesIncompleteNewContainer(t *testing.T) {
+	base := fake.New()
+	st, err := store.Open(filepath.Join(t.TempDir(), "dockup.db"))
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	updater := New(base, st, slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	base.AddContainer(testContainer("web", "nginx:1.27", true), []string{"nginx@" + oldDigest})
+	if err := base.Stop(context.Background(), "old-web", nil); err != nil {
+		t.Fatalf("stop: %v", err)
+	}
+	if err := base.Rename(context.Background(), "old-web", "web-dockup-old-456"); err != nil {
+		t.Fatalf("rename: %v", err)
+	}
+	newContainer := fake.SimpleContainer("web", "nginx:1.28", true)
+	newContainer.ID = "new-web"
+	base.AddContainer(newContainer, nil)
+	if err := st.SaveUpdateJournal(model.UpdateJournal{
+		OriginalName: "web",
+		OriginalID:   "old-web",
+		BackupName:   "web-dockup-old-456",
+		Running:      true,
+		Phase:        "replacing",
+	}); err != nil {
+		t.Fatalf("save journal: %v", err)
+	}
+
+	if err := updater.Recover(context.Background()); err != nil {
+		t.Fatalf("recover: %v", err)
+	}
+	restored, ok := base.Get("web")
+	if !ok || restored.ID != "old-web" || !restored.State.Running {
+		t.Fatalf("restored container = %+v", restored)
+	}
+	if _, ok := base.Get("new-web"); ok {
+		t.Fatal("incomplete new container still exists")
+	}
+	if journal, err := st.UpdateJournal(); err != nil || journal != nil {
+		t.Fatalf("journal = %+v, err = %v", journal, err)
+	}
+}
+
+func TestRecoverKeepsJournalWhenDockerIsUnavailable(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "dockup.db"))
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	updater := New(failingInspectEngine{Engine: fake.New()}, st, slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	journal := model.UpdateJournal{
+		OriginalName: "web",
+		OriginalID:   "old-web",
+		BackupName:   "web-dockup-old-789",
+		Running:      true,
+		Phase:        "replacing",
+	}
+	if err := st.SaveUpdateJournal(journal); err != nil {
+		t.Fatalf("save journal: %v", err)
+	}
+	if err := updater.Recover(context.Background()); err == nil {
+		t.Fatal("recover should report the Docker inspection failure")
+	}
+	stored, err := st.UpdateJournal()
+	if err != nil {
+		t.Fatalf("read journal: %v", err)
+	}
+	if stored == nil || stored.BackupName != journal.BackupName {
+		t.Fatalf("journal was lost: %+v", stored)
+	}
+}

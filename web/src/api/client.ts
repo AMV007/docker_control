@@ -15,6 +15,12 @@ import type {
 
 const API_ROOT = '/api'
 
+let unauthorizedHandler: (() => void) | null = null
+
+export function setUnauthorizedHandler(handler: (() => void) | null) {
+  unauthorizedHandler = handler
+}
+
 export class ApiError extends Error {
   status: number
   code?: string
@@ -46,6 +52,10 @@ export interface HistoryQuery {
   status?: HistoryStatus | ''
   limit?: number
   offset?: number
+}
+
+function isAuthRequest(path: string): boolean {
+  return path === '/login' || path === '/setup' || path === '/session'
 }
 
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
@@ -87,6 +97,9 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   }
 
   if (!response.ok) {
+    if (response.status === 401 && !isAuthRequest(path)) {
+      unauthorizedHandler?.()
+    }
     const body = (data ?? {}) as ApiErrorBody
     const retryAfterHeader = response.headers.get('Retry-After')
     const retryAfter = retryAfterHeader ? Number.parseInt(retryAfterHeader, 10) : undefined
@@ -104,10 +117,10 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
 
 export const api = {
   session: () => request<Session>('/session'),
-  setup: (password: string) =>
+  setup: (password: string, token: string) =>
     request<Session>('/setup', {
       method: 'POST',
-      body: { password },
+      body: { password, token },
     }),
   login: (password: string) =>
     request<{ authenticated: boolean }>('/login', {
@@ -115,7 +128,8 @@ export const api = {
       body: { password },
     }),
   logout: () => request<void>('/logout', { method: 'POST' }),
-  overview: () => request<Overview>('/overview'),
+  overview: (includeContainers = true) =>
+    request<Overview>(`/overview${includeContainers ? '' : '?containers=false'}`),
   containers: () => request<ContainersResponse>('/containers'),
   container: (name: string) =>
     request<ContainerDetailResponse>(`/containers/${encodeURIComponent(name)}`),

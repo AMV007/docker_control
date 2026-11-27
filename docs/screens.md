@@ -6,7 +6,7 @@ Single-page web app served by the DockUp service at `http://<nas>:8099`. English
 
 ```mermaid
 flowchart LR
-    S[Setup] -->|password created| C[Containers]
+    S[Setup] -->|token + password| C[Containers]
     L[Login] -->|success| C
     C <-->|open row| D[Container details]
     C --> H[History]
@@ -17,15 +17,15 @@ flowchart LR
     C -->|session expired| L
 ```
 
-Global: theme toggle, account menu (change password, logout), "Demo mode" banner when the fake engine is active.
+Global: theme toggle, account menu (logout; password changes live in Settings > Security), "Demo mode" banner when the fake engine is active. An expired or invalid session returns the user to Login with the current path in `next`.
 
 ## 1. Setup
 
 First-run screen shown while no admin password exists (FR-3.7.1).
 
-- **Content:** product mark, one-paragraph explanation, password + confirmation fields, strength/validation hint, "Create password" button.
-- **States:** idle; inline validation (too short, mismatch); submitting; server error with retry.
-- **Behavior:** success authenticates the user and goes to Containers; setup is impossible once a password exists (server rejects; UI shows Login).
+- **Content:** product mark, one-paragraph explanation, one-time setup-token field with a hint to read `/var/packages/dockup/var/setup.token` on the NAS, password + confirmation fields, strength/validation hint, "Create password" button.
+- **States:** idle; inline validation (too short, mismatch, missing token); submitting; invalid-token error; server error with retry.
+- **Behavior:** success authenticates the user, deletes the token file and goes to Containers; setup is impossible once a password exists (server rejects; UI shows Login). Starting the service while a password exists removes a stale token.
 
 ## 2. Login
 
@@ -40,7 +40,7 @@ Shown when unauthenticated and setup is complete (FR-3.7.2).
 Main screen (FR-3.1.1–FR-3.1.5, FR-3.2.1–FR-3.2.3, FR-3.3.1, FR-3.3.8, FR-3.4.4).
 
 - **Header:** title, scheduler status chip ("Next run: today 03:00 (Europe/Moscow)" / "Disabled" / warning when enabled without a next run), buttons "Check now", "Run now", refresh. Next-run time is shown in the NAS timezone; `Local` falls back to its UTC offset.
-- **Summary cards:** containers total, enabled, updates available, problems (distinct current check failures plus last-run problem containers), last run (relative time, result badge, trigger and counts, persisted for manual and scheduled runs).
+- **Summary cards:** containers total, enabled, updates available, problems (containers whose current check failed, whose health is `unhealthy`, whose state is `dead`, or whose name appears in the last completed run's problem list), last run (relative time, result badge, trigger and counts, persisted for manual and scheduled runs). The Problems card and filter use the same predicate.
 - **Toolbar:** search input, filter tabs All / Enabled / Updates / Problems, project grouping toggle.
 - **Container list:**
   - Grouped by project when grouping is on; standalone containers under "Standalone".
@@ -65,7 +65,7 @@ Update log (FR-3.6.1, FR-3.6.2).
 
 - **Content:** table (time, container, project, from → to, status, trigger, duration), filters by container and status, 20-entry pagination, row opens entry details (message, digests, image IDs).
 - **States:** loading; empty ("No updates yet" with a hint to enable containers); error with retry.
-- **Behavior:** live refresh when a run finishes; the current filter and page are preserved.
+- **Behavior:** live refresh when a run finishes; the current filter and page are preserved. History pagination scans the newest-first sequence index; there is no separate time index.
 
 ## 6. Settings
 
@@ -94,7 +94,7 @@ Tabbed settings page (FR-3.2.4, FR-3.4.1–FR-3.4.3, FR-3.5.1–FR-3.5.4, FR-3.7
 
 ### 6.4 Security
 - Change password (current + new + confirmation, minimum 10 characters, maximum 72 bytes).
-- Session note; logout everywhere with confirmation (invalidates sessions).
+- Session note; logout everywhere with confirmation (invalidates sessions). An expired cookie on any protected request redirects to Login with `next` preserved.
 
 ### 6.5 About
 - App version, Docker Engine version/API, data file location, log path, timezone, uptime, link to README install notes.

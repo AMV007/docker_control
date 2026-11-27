@@ -13,6 +13,7 @@ import { useDashboardData } from '../hooks/useDashboardData'
 import { useRunStream } from '../hooks/useRunStream'
 import { ContainerDetails } from './ContainerDetails'
 import { containerActivity, updateStatusDisplay } from '../lib/containerDisplay'
+import { isProblem } from '../lib/problems'
 
 type Filter = 'all' | 'enabled' | 'updates' | 'problems'
 
@@ -23,18 +24,18 @@ const FILTERS: { value: Filter; label: string }[] = [
   { value: 'problems', label: 'Problems' },
 ]
 
-function matchesFilter(container: Container, filter: Filter): boolean {
+function matchesFilter(
+  container: Container,
+  filter: Filter,
+  lastRunProblems?: ReadonlySet<string>,
+): boolean {
   switch (filter) {
     case 'enabled':
       return container.autoUpdate
     case 'updates':
       return container.check.status === 'available'
     case 'problems':
-      return (
-        container.check.status === 'check-failed' ||
-        container.health === 'unhealthy' ||
-        container.state === 'dead'
-      )
+      return isProblem(container, lastRunProblems)
     default:
       return true
   }
@@ -196,8 +197,14 @@ export function ContainersScreen() {
   const busy = run?.state === 'running' || starting !== null
   const activity = useMemo(() => containerActivity(run), [run])
   const normalizedQuery = query.trim().toLowerCase()
+  const lastRunProblems = useMemo(
+    () => new Set(overview?.lastRun?.problems ?? []),
+    [overview?.lastRun?.problems],
+  )
   const filtered = containers.filter(
-    (container) => matchesFilter(container, filter) && matchesQuery(container, normalizedQuery),
+    (container) =>
+      matchesFilter(container, filter, lastRunProblems) &&
+      matchesQuery(container, normalizedQuery),
   )
 
   const counts = useMemo(
@@ -205,9 +212,9 @@ export function ContainersScreen() {
       all: containers.length,
       enabled: containers.filter((container) => container.autoUpdate).length,
       updates: containers.filter((container) => container.check.status === 'available').length,
-      problems: containers.filter((container) => matchesFilter(container, 'problems')).length,
+      problems: containers.filter((container) => isProblem(container, lastRunProblems)).length,
     }),
-    [containers],
+    [containers, lastRunProblems],
   )
 
   const markPending = useCallback((name: string, enabled: boolean) => {

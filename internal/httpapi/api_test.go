@@ -188,6 +188,39 @@ func TestContainerPolicyAPI(t *testing.T) {
 	}
 }
 
+func TestContainersProblemFlag(t *testing.T) {
+	api := newTestAPI(t)
+	seedContainers(t, api)
+	cookie := api.setup(t)
+	if err := api.store.SaveLastRun(model.LastRun{
+		At:       time.Date(2026, 11, 27, 3, 0, 0, 0, time.UTC),
+		Kind:     model.RunUpdate,
+		Trigger:  model.TriggerManual,
+		Result:   model.RunResultCompletedWithErrors,
+		Problems: []string{"web"},
+	}); err != nil {
+		t.Fatalf("save last run: %v", err)
+	}
+
+	rec := api.request(t, http.MethodGet, "/api/containers", nil, withCookie(cookie))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list: %d %s", rec.Code, rec.Body.String())
+	}
+	byName := map[string]model.Container{}
+	for _, container := range decodeBody[containersResponse](t, rec).Containers {
+		byName[container.Name] = container
+	}
+	if !byName["web"].Problem {
+		t.Fatalf("web should be marked by last-run problems: %+v", byName["web"])
+	}
+	if !byName["risky"].Problem {
+		t.Fatalf("risky should be marked by its failed check: %+v", byName["risky"])
+	}
+	if byName["db"].Problem {
+		t.Fatalf("db should not be a problem: %+v", byName["db"])
+	}
+}
+
 func TestOverviewAPI(t *testing.T) {
 	api := newTestAPI(t)
 	seedContainers(t, api)
@@ -254,6 +287,24 @@ func TestOverviewProblemsDeduplicate(t *testing.T) {
 	body := decodeBody[overviewResponse](t, rec)
 	if body.Counts.Problems != 1 {
 		t.Fatalf("problems = %d, want 1", body.Counts.Problems)
+	}
+}
+
+func TestOverviewFastModeSkipsContainerCounts(t *testing.T) {
+	api := newTestAPI(t)
+	seedContainers(t, api)
+	cookie := api.setup(t)
+
+	rec := api.request(t, http.MethodGet, "/api/overview?containers=false", nil, withCookie(cookie))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("overview: %d %s", rec.Code, rec.Body.String())
+	}
+	body := decodeBody[overviewResponse](t, rec)
+	if !body.Docker.Connected || body.Docker.Version != "fake" {
+		t.Fatalf("docker = %+v", body.Docker)
+	}
+	if body.Counts.Total != 0 || body.Counts.Enabled != 0 || body.Counts.Problems != 0 {
+		t.Fatalf("fast overview counts should be empty: %+v", body.Counts)
 	}
 }
 

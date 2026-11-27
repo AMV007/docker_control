@@ -1,4 +1,4 @@
-import { ApiError, api } from './client'
+import { ApiError, api, setUnauthorizedHandler } from './client'
 import { jsonResponse, mockFetch } from '../test/http'
 
 describe('api client', () => {
@@ -50,5 +50,15 @@ describe('api client', () => {
       code: 'network_error',
     })
     await expect(api.session()).rejects.toBeInstanceOf(ApiError)
+  })
+
+  it('notifies the auth layer when a protected request returns 401', async () => {
+    const onUnauthorized = vi.fn()
+    setUnauthorizedHandler(onUnauthorized)
+    mockFetch(() => jsonResponse({ error: 'authentication required' }, { status: 401 }))
+
+    await expect(api.containers()).rejects.toMatchObject({ status: 401 })
+    expect(onUnauthorized).toHaveBeenCalledTimes(1)
+    setUnauthorizedHandler(null)
   })
 })

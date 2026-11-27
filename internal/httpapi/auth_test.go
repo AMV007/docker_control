@@ -7,7 +7,9 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -19,11 +21,13 @@ import (
 )
 
 type testAPI struct {
-	handler http.Handler
-	auth    *auth.Manager
-	store   *store.Store
-	engine  *fake.Engine
-	now     *time.Time
+	handler      http.Handler
+	auth         *auth.Manager
+	setupToken   *auth.SetupToken
+	setupTokenID string
+	store        *store.Store
+	engine       *fake.Engine
+	now          *time.Time
 }
 
 func newTestAPI(t *testing.T, configure ...func(*Config)) *testAPI {
@@ -43,27 +47,38 @@ func newTestAPI(t *testing.T, configure ...func(*Config)) *testAPI {
 		auth.WithLimiter(limiter),
 	)
 	engine := fake.New()
+	setupToken, err := auth.EnsureSetupToken(filepath.Join(t.TempDir(), "setup.token"), false)
+	if err != nil {
+		t.Fatalf("prepare setup token: %v", err)
+	}
+	rawToken, err := os.ReadFile(setupToken.Path())
+	if err != nil {
+		t.Fatalf("read setup token: %v", err)
+	}
 	cfg := Config{
-		Auth:     manager,
-		Store:    s,
-		Engine:   engine,
-		Logger:   slog.New(slog.NewTextHandler(io.Discard, nil)),
-		Version:  "test",
-		Demo:     true,
-		Location: time.UTC,
-		DataPath: "test.db",
-		LogPath:  "test.log",
+		Auth:       manager,
+		SetupToken: setupToken,
+		Store:      s,
+		Engine:     engine,
+		Logger:     slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Version:    "test",
+		Demo:       true,
+		Location:   time.UTC,
+		DataPath:   "test.db",
+		LogPath:    "test.log",
 	}
 	for _, fn := range configure {
 		fn(&cfg)
 	}
 	server := New(cfg)
 	return &testAPI{
-		handler: server.Handler(nil),
-		auth:    manager,
-		store:   s,
-		engine:  engine,
-		now:     &now,
+		handler:      server.Handler(nil),
+		auth:         manager,
+		setupToken:   setupToken,
+		setupTokenID: strings.TrimSpace(string(rawToken)),
+		store:        s,
+		engine:       engine,
+		now:          &now,
 	}
 }
 
@@ -92,9 +107,13 @@ func (a *testAPI) request(t *testing.T, method, path string, body any, modify ..
 	return rec
 }
 
+func (a *testAPI) setupBody(password string) map[string]string {
+	return map[string]string{"password": password, "token": a.setupTokenID}
+}
+
 func (a *testAPI) setup(t *testing.T) *http.Cookie {
 	t.Helper()
-	rec := a.request(t, http.MethodPost, "/api/setup", map[string]string{"password": "correct horse battery"})
+	rec := a.request(t, http.MethodPost, "/api/setup", a.setupBody("correct horse battery"))
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("setup status = %d: %s", rec.Code, rec.Body.String())
 	}
@@ -141,25 +160,41 @@ func TestSessionBeforeSetup(t *testing.T) {
 func TestSetupFlow(t *testing.T) {
 	api := newTestAPI(t)
 
-	rec := api.request(t, http.MethodPost, "/api/setup", map[string]string{"password": "correct horse battery"},
+	rec := api.request(t, http.MethodPost, "/api/setup", api.setupBody("correct horse battery"),
 		func(r *http.Request) { r.Header.Del("X-DockUp-Request") })
 	if rec.Code != http.StatusForbidden || decodeBody[errorResponse](t, rec).Code != "csrf" {
 		t.Fatalf("missing header: %d %s", rec.Code, rec.Body.String())
 	}
 
-	rec = api.request(t, http.MethodPost, "/api/setup", map[string]string{"password": "correct horse battery"},
+	rec = api.request(t, http.MethodPost, "/api/setup", api.setupBody("correct horse battery"),
 		func(r *http.Request) { r.Header.Set("Origin", "http://evil.example") })
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("cross-origin: %d %s", rec.Code, rec.Body.String())
 	}
 
-	rec = api.request(t, http.MethodPost, "/api/setup", map[string]string{"password": "correct horse battery"},
+	rec = api.request(t, http.MethodPost, "/api/setup", api.setupBody("correct horse battery"),
 		func(r *http.Request) { r.Header.Set("Content-Type", "text/plain") })
 	if rec.Code != http.StatusUnsupportedMediaType {
 		t.Fatalf("content type: %d %s", rec.Code, rec.Body.String())
 	}
 
-	rec = api.request(t, http.MethodPost, "/api/setup", map[string]string{"password": "short"})
+	rec = api.request(t, http.MethodPost, "/api/setup", map[string]string{"password": "correct horse battery"})
+	if rec.Code != http.StatusForbidden || decodeBody[errorResponse](t, rec).Code != "invalid_setup_token" {
+		t.Fatalf("missing token: %d %s", rec.Code, rec.Body.String())
+	}
+	if fields := decodeBody[errorResponse](t, rec).Fields; fields["setupToken"] == "" {
+		t.Fatalf("missing token field error: %s", rec.Body.String())
+	}
+
+	rec = api.request(t, http.MethodPost, "/api/setup", map[string]string{
+		"password": "correct horse battery",
+		"token":    "not-the-token",
+	})
+	if rec.Code != http.StatusForbidden || decodeBody[errorResponse](t, rec).Code != "invalid_setup_token" {
+		t.Fatalf("wrong token: %d %s", rec.Code, rec.Body.String())
+	}
+
+	rec = api.request(t, http.MethodPost, "/api/setup", api.setupBody("short"))
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("short password: %d %s", rec.Code, rec.Body.String())
 	}
@@ -167,7 +202,7 @@ func TestSetupFlow(t *testing.T) {
 		t.Fatalf("missing field error: %s", rec.Body.String())
 	}
 
-	rec = api.request(t, http.MethodPost, "/api/setup", map[string]string{"password": "correct horse battery"})
+	rec = api.request(t, http.MethodPost, "/api/setup", api.setupBody("correct horse battery"))
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("setup: %d %s", rec.Code, rec.Body.String())
 	}
@@ -182,13 +217,16 @@ func TestSetupFlow(t *testing.T) {
 	if !setupBody.Authenticated || setupBody.SetupRequired {
 		t.Fatalf("setup response = %+v", setupBody)
 	}
+	if _, err := os.Stat(api.setupToken.Path()); !os.IsNotExist(err) {
+		t.Fatalf("setup token should be removed after setup: %v", err)
+	}
 
 	rec = api.request(t, http.MethodGet, "/api/session", nil, withCookie(cookie))
 	if body := decodeBody[sessionResponse](t, rec); !body.Authenticated {
 		t.Fatalf("session with cookie = %+v", body)
 	}
 
-	rec = api.request(t, http.MethodPost, "/api/setup", map[string]string{"password": "another password"})
+	rec = api.request(t, http.MethodPost, "/api/setup", api.setupBody("another password"))
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("second setup: %d %s", rec.Code, rec.Body.String())
 	}
@@ -196,7 +234,7 @@ func TestSetupFlow(t *testing.T) {
 
 func TestSecureCookieBehindHTTPSProxy(t *testing.T) {
 	api := newTestAPI(t)
-	rec := api.request(t, http.MethodPost, "/api/setup", map[string]string{"password": "correct horse battery"},
+	rec := api.request(t, http.MethodPost, "/api/setup", api.setupBody("correct horse battery"),
 		func(r *http.Request) { r.Header.Set("X-Forwarded-Proto", "https") })
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("setup: %d %s", rec.Code, rec.Body.String())

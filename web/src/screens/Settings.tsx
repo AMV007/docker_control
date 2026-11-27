@@ -50,7 +50,7 @@ export function SettingsScreen() {
 
   useEffect(() => {
     let active = true
-    Promise.allSettled([api.settings(), api.overview()]).then(([settingsResult, overviewResult]) => {
+    Promise.allSettled([api.settings(), api.overview(false)]).then(([settingsResult, overviewResult]) => {
       if (!active) {
         return
       }
@@ -81,7 +81,7 @@ export function SettingsScreen() {
 
   const refreshOverview = useCallback(async () => {
     try {
-      const next = await api.overview()
+      const next = await api.overview(false)
       setLoad((current) =>
         current.status === 'ready'
           ? { ...current, overview: next, overviewError: null }

@@ -50,7 +50,14 @@ func (d *Dispatcher) sendWebhook(ctx context.Context, cfg model.WebhookChannel, 
 		req.Header.Set("X-DockUp-Secret", cfg.Secret)
 	}
 
-	resp, err := d.client.Do(req)
+	client := *d.client
+	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if len(via) > 0 && !strings.EqualFold(req.URL.Host, via[0].URL.Host) {
+			return http.ErrUseLastResponse
+		}
+		return nil
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		return fmt.Errorf("webhook request failed: %s", redactWebhook(err.Error(), rawURL, cfg.Secret))
 	}

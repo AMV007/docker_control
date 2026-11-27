@@ -105,7 +105,7 @@ function installDashboard(
   extra?: (url: string, init: RequestInit) => Response | Promise<Response>,
 ) {
   return mockFetch((url, init) => {
-    if (url === '/api/overview') {
+    if (url.startsWith('/api/overview')) {
       return jsonResponse(overview)
     }
     if (url === '/api/containers') {
@@ -196,7 +196,7 @@ describe('containers dashboard', () => {
           jsonResponse({ autoUpdate: true, source: 'ui', updatedAt: TIMESTAMP }),
         )
       }
-      if (url === '/api/overview')
+      if (url.startsWith('/api/overview'))
         return Promise.resolve(jsonResponse(makeOverview([makeContainer()])))
       if (url === '/api/containers')
         return Promise.resolve(jsonResponse({ containers: [makeContainer()] }))
@@ -240,7 +240,7 @@ describe('containers dashboard', () => {
 
   it('shows an error state when containers cannot be loaded', async () => {
     mockFetch((url) => {
-      if (url === '/api/overview') {
+      if (url.startsWith('/api/overview')) {
         return jsonResponse(makeOverview([]))
       }
       if (url === '/api/containers') {
@@ -266,7 +266,7 @@ describe('containers dashboard', () => {
 
     fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input)
-      if (url === '/api/overview') return Promise.resolve(jsonResponse(makeOverview([container])))
+      if (url.startsWith('/api/overview')) return Promise.resolve(jsonResponse(makeOverview([container])))
       if (url === '/api/containers')
         return Promise.resolve(jsonResponse({ containers: [container] }))
       if (url === '/api/run-now' && init?.method === 'POST') {
@@ -452,7 +452,7 @@ describe('containers dashboard', () => {
 
   it('keeps the container list when overview fails', async () => {
     mockFetch((url) => {
-      if (url === '/api/overview') {
+      if (url.startsWith('/api/overview')) {
         return jsonResponse({ error: 'Overview is unavailable' }, { status: 503 })
       }
       if (url === '/api/containers') {
@@ -573,4 +573,36 @@ describe('containers dashboard', () => {
     expect(await screen.findByRole('switch', { name: 'Auto-update for web' })).toBeDisabled()
     expect(screen.getByText('Container uses auto-remove.')).toBeInTheDocument()
   })
+  it('keeps the problems card and filter in sync with last-run problems', async () => {
+    const container = makeContainer({ check: { status: 'up-to-date', checkedAt: TIMESTAMP } })
+    const overview = makeOverview([container])
+    overview.lastRun = {
+      at: TIMESTAMP,
+      kind: 'update',
+      trigger: 'manual',
+      result: 'completed-with-errors',
+      summary: {
+        checked: 1,
+        updated: 0,
+        upToDate: 0,
+        rolledBack: 0,
+        failed: 1,
+        skipped: 0,
+      },
+      problems: ['web'],
+    }
+    installDashboard([container], overview)
+    mockEventSource()
+
+    renderDashboard()
+    await screen.findByText('web')
+    fireEvent.click(screen.getByRole('button', { name: /Problems/ }))
+
+    expect(screen.getByText('web')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Problems/ })).toHaveTextContent('1')
+    const problemsCard = screen.getByText('Problems', { selector: '.du-stat__label' }).closest('.du-stat')
+    expect(problemsCard).not.toBeNull()
+    expect(within(problemsCard as HTMLElement).getByText('1')).toBeInTheDocument()
+  })
+
 })

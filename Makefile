@@ -7,6 +7,7 @@ GOFMT ?= $(shell command -v gofmt 2>/dev/null || echo $(HOME)/.local/go/bin/gofm
 E2E_BROWSERS_PATH ?= $(HOME)/.cache/ms-playwright
 CGO_ENABLED ?= 0
 LDFLAGS := -s -w -X github.com/maxim/dockup/internal/version.Version=$(VERSION)
+SPK_ARCHS ?= x86_64 aarch64
 
 .PHONY: tools web-deps web-build ensure-embed build test lint e2e dev-api dev-web spk validate-spk clean
 
@@ -49,9 +50,22 @@ e2e: build
 	@cd web && PLAYWRIGHT_BROWSERS_PATH="$(E2E_BROWSERS_PATH)" npx playwright install chromium
 	@cd web && PLAYWRIGHT_BROWSERS_PATH="$(E2E_BROWSERS_PATH)" npx playwright test
 
-spk: build
-	@packaging/build-spk.sh
-	@packaging/validate-spk.sh
+spk: web-build
+	@mkdir -p build
+	@set -e; \
+	for arch in $(SPK_ARCHS); do \
+		case "$$arch" in \
+			x86_64) \
+				bin="build/dockup-x86_64"; \
+				CGO_ENABLED=0 GOOS=linux GOARCH=amd64 $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o "$$bin" ./cmd/dockup ;; \
+			aarch64) \
+				bin="build/dockup-aarch64"; \
+				CGO_ENABLED=0 GOOS=linux GOARCH=arm64 $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o "$$bin" ./cmd/dockup ;; \
+			*) echo "Unsupported SPK architecture: $$arch" >&2; exit 1 ;; \
+		esac; \
+		packaging/build-spk.sh "$$arch" "$$bin"; \
+		packaging/validate-spk.sh "$$arch"; \
+	done
 
 validate-spk: spk
 

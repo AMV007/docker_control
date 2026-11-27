@@ -1,6 +1,7 @@
 package logging
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -67,4 +68,33 @@ func readFile(t *testing.T, path string) string {
 		t.Fatalf("read %s: %v", filepath.Base(path), err)
 	}
 	return strings.TrimSpace(string(raw))
+}
+
+func TestRotatingWriterRecoversAfterReopenFailure(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "dockup.log")
+	writer, err := NewRotatingWriter(path, 5, 2)
+	if err != nil {
+		t.Fatalf("new writer: %v", err)
+	}
+	t.Cleanup(func() { _ = writer.Close() })
+
+	if _, err := writer.Write([]byte("123456")); err != nil {
+		t.Fatalf("first write: %v", err)
+	}
+	writer.open = func(string) (*os.File, error) {
+		return nil, errors.New("reopen failed")
+	}
+	if _, err := writer.Write([]byte("x")); err == nil {
+		t.Fatal("expected rotation reopen failure")
+	}
+	writer.open = openAppend
+	if _, err := writer.Write([]byte("ok")); err != nil {
+		t.Fatalf("write after reopen failure: %v", err)
+	}
+	if current := readFile(t, path); current != "ok" {
+		t.Fatalf("current log = %q", current)
+	}
+	if backup := readFile(t, path+".1"); backup != "123456" {
+		t.Fatalf("backup = %q", backup)
+	}
 }

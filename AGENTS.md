@@ -1,10 +1,11 @@
 # DockUp — agent guide
 
-DockUp is a Synology DSM 7.2 (x86_64) SPK package that auto-updates Docker containers via the Docker Engine API. Go backend with an embedded React SPA; per-container opt-in; health-checked recreation with rollback; scheduler with maintenance window; DSM/Telegram/webhook notifications; update history. See `README.md` for the product overview.
+DockUp is a Synology DSM 7.2 SPK package for x86_64 and aarch64 that auto-updates Docker containers via the Docker Engine API. Go backend with an embedded React SPA; per-container opt-in; health-checked recreation with rollback; scheduler with maintenance window; DSM/Telegram/webhook notifications; update history. See `README.md` for the product overview.
 
 ## Commands
 
 ```sh
+./build.sh      # build both local SPK packages
 make tools      # verify/install local Go toolchain
 make dev-api    # backend :8099 with --fake-engine
 make dev-web    # Vite dev server
@@ -12,7 +13,7 @@ make test       # Go tests + Vitest + frontend type check
 make lint       # go vet, gofmt check, ESLint, tsc
 make build      # static binary with embedded UI (build/dockup)
 make e2e        # Playwright E2E (fake engine)
-make spk        # build/dist/dockup-<version>-x86_64.spk
+make spk        # build/dist/dockup-<version>-{x86_64,aarch64}.spk
 make validate-spk
 ```
 

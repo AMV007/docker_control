@@ -54,6 +54,11 @@ func (s *Server) handleContainers(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, "load history", err)
 		return
 	}
+	lastRun, err := s.cfg.Store.LastRun()
+	if err != nil {
+		s.internalError(w, "load last run", err)
+		return
+	}
 
 	if containers == nil {
 		containers = make([]model.Container, 0)
@@ -69,6 +74,7 @@ func (s *Server) handleContainers(w http.ResponseWriter, r *http.Request) {
 			containers[i].LastUpdateAt = &finished
 		}
 	}
+	markProblems(containers, lastRun)
 	writeJSON(w, http.StatusOK, containersResponse{Containers: containers})
 }
 
@@ -123,6 +129,14 @@ func (s *Server) handleContainer(w http.ResponseWriter, r *http.Request) {
 		finished := history[0].FinishedAt
 		container.LastUpdateAt = &finished
 	}
+	lastRun, err := s.cfg.Store.LastRun()
+	if err != nil {
+		s.internalError(w, "load last run", err)
+		return
+	}
+	one := []model.Container{container}
+	markProblems(one, lastRun)
+	container.Problem = one[0].Problem
 	writeJSON(w, http.StatusOK, containerDetailResponse{Container: container, History: history})
 }
 

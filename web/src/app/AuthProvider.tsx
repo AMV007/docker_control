@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from 'react'
 
-import { api } from '../api/client'
+import { api, setUnauthorizedHandler } from '../api/client'
 import type { Session } from '../api/types'
 
 type AuthStatus = 'loading' | 'ready' | 'error'
@@ -18,7 +18,7 @@ interface AuthContextValue {
   status: AuthStatus
   error: string | null
   refresh: () => Promise<void>
-  setupPassword: (password: string) => Promise<void>
+  setupPassword: (password: string, token: string) => Promise<void>
   login: (password: string) => Promise<void>
   logout: () => Promise<void>
 }
@@ -49,6 +49,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [loadSession])
 
   useEffect(() => {
+    setUnauthorizedHandler(() => {
+      setSession((current) => (current ? { ...current, authenticated: false } : current))
+      setStatus('ready')
+      setError(null)
+    })
+    return () => setUnauthorizedHandler(null)
+  }, [])
+
+  useEffect(() => {
     let active = true
     api
       .session()
@@ -72,8 +81,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  const setupPassword = useCallback(async (password: string) => {
-    const next = await api.setup(password)
+  const setupPassword = useCallback(async (password: string, token: string) => {
+    const next = await api.setup(password, token)
     setSession(next)
     setStatus('ready')
     setError(null)

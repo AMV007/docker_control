@@ -24,6 +24,7 @@ func TestHandlerServesIndexAndSPAFallback(t *testing.T) {
 		{name: "root", path: "/", want: http.StatusOK, body: "DockUp"},
 		{name: "client route", path: "/history", want: http.StatusOK, body: "DockUp"},
 		{name: "asset", path: "/assets/app.js", want: http.StatusOK, body: "dockup"},
+		{name: "missing asset", path: "/assets/missing.js", want: http.StatusNotFound},
 	}
 
 	handler := HandlerFS(fsys)
@@ -35,7 +36,7 @@ func TestHandlerServesIndexAndSPAFallback(t *testing.T) {
 			if rec.Code != tt.want {
 				t.Fatalf("status = %d, want %d", rec.Code, tt.want)
 			}
-			if !strings.Contains(rec.Body.String(), tt.body) {
+			if tt.body != "" && !strings.Contains(rec.Body.String(), tt.body) {
 				t.Fatalf("body %q does not contain %q", rec.Body.String(), tt.body)
 			}
 		})

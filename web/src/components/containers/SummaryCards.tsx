@@ -1,5 +1,6 @@
 import type { Container, Overview, RunSnapshot } from '../../api/types'
 import { runResultLabel, runResultTone, triggerLabel } from '../../lib/containerDisplay'
+import { isProblem } from '../../lib/problems'
 import {
   formatRunSummary,
   relativeTime,
@@ -51,7 +52,8 @@ function StatCard({
 export function SummaryCards({ containers, overview, lastRun, loading }: SummaryCardsProps) {
   const enabled = containers.filter((container) => container.autoUpdate).length
   const updates = containers.filter((container) => container.check.status === 'available').length
-  const problems = overview.counts.problems
+  const lastRunProblems = new Set(overview.lastRun?.problems ?? [])
+  const problems = containers.filter((container) => isProblem(container, lastRunProblems)).length
   const finishedRun = lastRun && lastRun.state !== 'running' ? lastRun : null
   const persistedRun = overview.lastRun
   const lastSummary = finishedRun?.summary ?? persistedRun?.summary

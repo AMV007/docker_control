@@ -1,7 +1,13 @@
+import { readFileSync } from 'node:fs'
+
 import { test, expect, type Page } from '@playwright/test'
 
 const PASSWORD = 'dockup-demo-password'
 const DEMO_BANNER = 'Demo mode — the fake Docker engine is active. Changes do not affect real containers.'
+
+function setupToken(): string {
+  return readFileSync('../build/e2e/setup.token', 'utf8').trim()
+}
 
 test.describe.configure({ mode: 'serial' })
 
@@ -48,6 +54,7 @@ test('creates the admin password and signs in', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Create your admin password' })).toBeVisible()
   await expect(page.getByText('Demo mode', { exact: true })).toBeVisible()
 
+  await page.getByLabel('Setup token').fill(setupToken())
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD)
   await page.getByLabel('Confirm password').fill(PASSWORD)
   await page.getByRole('button', { name: 'Create password' }).click()

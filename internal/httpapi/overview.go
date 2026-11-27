@@ -105,6 +105,20 @@ func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
 	}
 
 	info, infoErr := s.cfg.Engine.Info(r.Context())
+	if r.URL.Query().Get("containers") == "false" {
+		response.Docker.Connected = infoErr == nil
+		if infoErr == nil {
+			response.Docker.Version = info.Version
+			response.Docker.APIVersion = info.APIVersion
+			response.Docker.OS = info.OS
+			response.Docker.Arch = info.Arch
+		} else {
+			response.Docker.Error = "Docker engine info is unavailable"
+			s.cfg.Logger.Error("docker info", "error", infoErr)
+		}
+		writeJSON(w, http.StatusOK, response)
+		return
+	}
 	containers, listErr := s.cfg.Engine.List(r.Context())
 	if infoErr == nil {
 		response.Docker.Connected = listErr == nil
@@ -141,7 +155,6 @@ func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
 	}
 
 	response.Counts.Total = len(containers)
-	problems := make(map[string]struct{})
 	for i := range containers {
 		container := &containers[i]
 		policy.Apply(container, policies)
@@ -154,15 +167,7 @@ func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
 		if container.Check.Status == model.UpdateAvailable {
 			response.Counts.UpdatesAvailable++
 		}
-		if container.Check.Status == model.UpdateCheckFailed {
-			problems[container.Name] = struct{}{}
-		}
 	}
-	if response.LastRun != nil {
-		for _, name := range response.LastRun.Problems {
-			problems[name] = struct{}{}
-		}
-	}
-	response.Counts.Problems = len(problems)
+	response.Counts.Problems = markProblems(containers, response.LastRun)
 	writeJSON(w, http.StatusOK, response)
 }

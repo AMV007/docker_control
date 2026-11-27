@@ -18,6 +18,7 @@ node_modules/
 *.log
 *.db
 .env
+*.token
 
 # OS
 .DS_Store

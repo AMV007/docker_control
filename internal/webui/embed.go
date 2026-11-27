@@ -45,6 +45,10 @@ func HandlerFS(fsys fs.FS) http.Handler {
 			http.Error(w, "UI is not built. Run: make build-web", http.StatusServiceUnavailable)
 			return
 		}
+		if strings.HasPrefix(name, "assets/") || path.Ext(name) != "" {
+			http.NotFound(w, r)
+			return
+		}
 
 		clone := r.Clone(r.Context())
 		clone.URL.Path = "/"

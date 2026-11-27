@@ -112,7 +112,7 @@ function install(options: InstallOptions = {}) {
       settings = clone(body)
       return jsonResponse(masked(settings))
     }
-    if (url === '/api/overview') {
+    if (url.startsWith('/api/overview')) {
       return jsonResponse(overview)
     }
     if (url.startsWith('/api/settings/test/')) {

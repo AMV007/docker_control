@@ -27,6 +27,7 @@ var errUnsupportedMedia = errors.New("Content-Type must be application/json")
 // Config configures the API server.
 type Config struct {
 	Auth          *auth.Manager
+	SetupToken    *auth.SetupToken
 	Store         *store.Store
 	Engine        docker.Engine
 	Notifier      *notify.Dispatcher
@@ -153,9 +154,27 @@ func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleSetup(w http.ResponseWriter, r *http.Request) {
 	var request struct {
 		Password string `json:"password"`
+		Token    string `json:"token"`
 	}
 	if err := readJSON(w, r, &request); err != nil {
 		writeBodyError(w, err)
+		return
+	}
+	hasPassword, err := s.cfg.Auth.HasPassword()
+	if err != nil {
+		s.internalError(w, "read admin password state", err)
+		return
+	}
+	if hasPassword {
+		writeError(w, http.StatusConflict, "already_setup", "admin password is already set", nil)
+		return
+	}
+	if s.cfg.SetupToken == nil {
+		writeError(w, http.StatusServiceUnavailable, "setup_token_unavailable", "setup token is not configured", nil)
+		return
+	}
+	if !s.cfg.SetupToken.Verify(request.Token) {
+		writeError(w, http.StatusForbidden, "invalid_setup_token", "invalid setup token", map[string]string{"setupToken": "invalid setup token"})
 		return
 	}
 	session, err := s.cfg.Auth.Setup(request.Password)
@@ -171,6 +190,9 @@ func (s *Server) handleSetup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if err := s.cfg.SetupToken.Clear(); err != nil {
+		s.cfg.Logger.Warn("clear setup token", "error", err)
+	}
 	s.setSessionCookie(w, r, session)
 	writeJSON(w, http.StatusCreated, s.baseSessionResponse(true))
 }
