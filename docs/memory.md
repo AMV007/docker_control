@@ -43,6 +43,8 @@
 - Health checks must treat `State.Restarting` independently of `State.Running`: a crash-looping container can report running=true and restarting=true.
 - The fake engine deep-copies inspect responses through JSON so tests cannot mutate stored state; pull results are only available to `Create` after `Pull` was called, matching real behavior.
 - `go-containerregistry` rejects invalid `sha256:` digests, so tests must use 64-hex-character digests when exercising digest selection.
+- `go-containerregistry` uses HTTP for localhost registries and retries a 401 challenge with basic auth, so an `httptest` server wrapping `pkg/registry` is enough to test public and private registry checks.
+- Registry checks return the failure status inside `model.CheckResult` instead of a Go error; the run layer never aborts a batch because one manifest lookup failed.
 - Plan mounts combine existing `HostConfig.Mounts` (preserves volume options) with inspect mounts for targets not covered by `Binds`; this is what keeps anonymous volumes alive without duplicating bind mounts.
 
 ### Compose projects

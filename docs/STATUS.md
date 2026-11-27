@@ -2,7 +2,7 @@
 
 ## Current state
 
-Step 4 is done: recreate planner, update pipeline with health verification, rollback, static-network handling and history. Step 5 (registry update checker) is next. Tests: model, store, docker, fake, updater, webui Go suites, 1 Vitest.
+Step 5 is done: registry digest checker with auth, Docker Hub normalization and error classification. Step 6 (scheduler) is next. Tests: model, store, docker, fake, updater, registry, webui Go suites, 1 Vitest.
 
 ## Implementation plan
 
@@ -30,7 +30,7 @@ Step 4 is done: recreate planner, update pipeline with health verification, roll
   - **Files:** `internal/updater/planner.go`, `pipeline.go`, `health.go`, fixtures + tests.
   - **Done:** planner tests for env, mounts, anonymous volumes, multiple networks, static IPs, ports, capabilities, labels and compose labels; pipeline tests for success, already-up-to-date, pull failure (container untouched), unhealthy rollback, rollback failure, stopped container, auto-remove refusal; history and progress events written.
 
-- [ ] 5. Registry update checker
+- [x] 5. Registry update checker
   - **Goal:** manifest digest checks without pulling layers, with per-registry auth and precise error classes.
   - **Requirements:** FR-3.1.5, FR-3.2.1–FR-3.2.5.
   - **Files:** `internal/registry/`, tests with `go-containerregistry` in-memory registry.
@@ -127,6 +127,8 @@ Step 4 is done: recreate planner, update pipeline with health verification, roll
 - Check-history and lightweight metrics (last check duration, registry latency).
 
 ## Journal
+
+- 2026-11-27: Step 5 complete — manifest digest checks via go-containerregistry, per-registry basic auth, error classification, in-memory registry tests.
 
 - 2026-11-27: Step 4 complete — recreate planner, pipeline, health/rollback, static IP disconnect/reconnect, unsafe container refusal; tests green.
 

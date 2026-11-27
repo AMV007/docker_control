@@ -117,11 +117,11 @@ A process-wide mutex prevents concurrent runs; a manual update during an active 
 ## Registry checker
 
 - Parse the image reference with `github.com/google/go-containerregistry/name` (default registry `index.docker.io`).
-- `remote.Head(ref)` (or `remote.Get` for content) fetches the manifest digest without pulling layers.
-- Auth resolution: exact registry host settings first (basic auth), otherwise anonymous. Docker Hub token flow is handled by `go-containerregistry`.
-- Compare remote digest with local `RepoDigests`. If no local repo digest exists, status is `local` unless the pull result can be compared later.
-- Digest-pinned references (`@sha256:`) are `pinned`.
-- Failures are classified: not found / unauthorized / network / TLS / other, each with a user-facing message.
+- `remote.Head(ref)` fetches the manifest digest without pulling layers, with a 30 s timeout and a `DockUp/<version>` user agent.
+- Auth resolution: exact registry host settings first (basic auth), otherwise anonymous. Docker Hub aliases (`docker.io`, `registry-1.docker.io`, `index.docker.io`) map to one credential. Docker Hub token flow is handled by `go-containerregistry`.
+- Compare remote digest with the local digest selected by repository (`docker.SelectRepoDigest`). If no local repo digest exists, status is `local` with an explanation.
+- Digest-pinned references (`@sha256:`) are `pinned` without a network request.
+- Failures are classified from `transport.Error`: 401/403 → authentication required, 404 → image not found (`local`), other HTTP statuses and network/timeout errors → `check-failed`, each with a user-facing message.
 
 ## Scheduler
 
