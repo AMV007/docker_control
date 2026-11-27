@@ -1,0 +1,304 @@
+package httpapi
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/maxim/dockup/internal/auth"
+)
+
+const maxBodyBytes = 1 << 20
+
+var errUnsupportedMedia = errors.New("Content-Type must be application/json")
+
+// Config configures the API server.
+type Config struct {
+	Auth          *auth.Manager
+	Logger        *slog.Logger
+	Version       string
+	Demo          bool
+	SecureCookies bool
+	Location      *time.Location
+}
+
+// Server serves the DockUp API and the SPA fallback.
+type Server struct {
+	cfg Config
+}
+
+// New creates an API server.
+func New(cfg Config) *Server {
+	if cfg.Logger == nil {
+		cfg.Logger = slog.Default()
+	}
+	if cfg.Location == nil {
+		cfg.Location = time.Local
+	}
+	return &Server{cfg: cfg}
+}
+
+// Handler returns the API routes with the optional SPA fallback.
+func (s *Server) Handler(fallback http.Handler) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/health", s.handleHealth)
+	mux.Handle("GET /api/session", http.HandlerFunc(s.handleSession))
+	mux.Handle("POST /api/setup", s.mutation(http.HandlerFunc(s.handleSetup)))
+	mux.Handle("POST /api/login", s.mutation(http.HandlerFunc(s.handleLogin)))
+	mux.Handle("POST /api/logout", s.authenticated(s.mutation(http.HandlerFunc(s.handleLogout))))
+	mux.Handle("POST /api/password", s.authenticated(s.mutation(http.HandlerFunc(s.handlePassword))))
+	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
+		writeError(w, http.StatusNotFound, "not_found", "not found", nil)
+	})
+	if fallback != nil {
+		mux.Handle("/", fallback)
+	}
+	return securityHeaders(mux)
+}
+
+func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]string{
+		"status":  "ok",
+		"version": s.cfg.Version,
+	})
+}
+
+type sessionResponse struct {
+	Authenticated bool   `json:"authenticated"`
+	SetupRequired bool   `json:"setupRequired"`
+	Version       string `json:"version"`
+	Demo          bool   `json:"demo"`
+	TimeZone      string `json:"timeZone"`
+}
+
+func (s *Server) sessionResponse(r *http.Request) (sessionResponse, error) {
+	hasPassword, err := s.cfg.Auth.HasPassword()
+	if err != nil {
+		return sessionResponse{}, err
+	}
+	authenticated := false
+	if hasPassword {
+		if cookie, err := r.Cookie(auth.CookieName); err == nil {
+			authenticated = s.cfg.Auth.Verify(cookie.Value) == nil
+		}
+	}
+	return sessionResponse{
+		Authenticated: authenticated,
+		SetupRequired: !hasPassword,
+		Version:       s.cfg.Version,
+		Demo:          s.cfg.Demo,
+		TimeZone:      s.cfg.Location.String(),
+	}, nil
+}
+
+func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {
+	response, err := s.sessionResponse(r)
+	if err != nil {
+		s.internalError(w, "load session", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, response)
+}
+
+func (s *Server) handleSetup(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		Password string `json:"password"`
+	}
+	if err := readJSON(w, r, &request); err != nil {
+		writeBodyError(w, err)
+		return
+	}
+	session, err := s.cfg.Auth.Setup(request.Password)
+	switch {
+	case errors.Is(err, auth.ErrPasswordTooShort), errors.Is(err, auth.ErrPasswordTooLong):
+		writeError(w, http.StatusBadRequest, "invalid_password", err.Error(), map[string]string{"password": err.Error()})
+		return
+	case errors.Is(err, auth.ErrAlreadySetup):
+		writeError(w, http.StatusConflict, "already_setup", "admin password is already set", nil)
+		return
+	case err != nil:
+		s.internalError(w, "setup password", err)
+		return
+	}
+
+	s.setSessionCookie(w, r, session)
+	writeJSON(w, http.StatusCreated, s.baseSessionResponse(true))
+}
+
+func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		Password string `json:"password"`
+	}
+	if err := readJSON(w, r, &request); err != nil {
+		writeBodyError(w, err)
+		return
+	}
+	session, err := s.cfg.Auth.Login(clientIP(r), request.Password)
+	var limited *auth.RateLimitError
+	switch {
+	case errors.Is(err, auth.ErrNoPassword):
+		writeError(w, http.StatusConflict, "setup_required", "admin password is not set", nil)
+		return
+	case errors.Is(err, auth.ErrInvalidPassword):
+		writeError(w, http.StatusUnauthorized, "invalid_password", "invalid password", nil)
+		return
+	case errors.As(err, &limited):
+		w.Header().Set("Retry-After", fmt.Sprintf("%d", retryAfterSeconds(limited.RetryAfter)))
+		writeError(w, http.StatusTooManyRequests, "rate_limited", "too many failed login attempts", nil)
+		return
+	case err != nil:
+		s.internalError(w, "login", err)
+		return
+	}
+
+	s.setSessionCookie(w, r, session)
+	writeJSON(w, http.StatusOK, map[string]bool{"authenticated": true})
+}
+
+func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
+	if err := s.cfg.Auth.Logout(); err != nil {
+		s.internalError(w, "logout", err)
+		return
+	}
+	s.clearSessionCookie(w, r)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) handlePassword(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		CurrentPassword string `json:"currentPassword"`
+		NewPassword     string `json:"newPassword"`
+	}
+	if err := readJSON(w, r, &request); err != nil {
+		writeBodyError(w, err)
+		return
+	}
+	session, err := s.cfg.Auth.ChangePassword(request.CurrentPassword, request.NewPassword)
+	switch {
+	case errors.Is(err, auth.ErrInvalidPassword):
+		writeError(w, http.StatusBadRequest, "invalid_password", "current password is incorrect", map[string]string{"currentPassword": "current password is incorrect"})
+		return
+	case errors.Is(err, auth.ErrPasswordTooShort), errors.Is(err, auth.ErrPasswordTooLong):
+		writeError(w, http.StatusBadRequest, "invalid_password", err.Error(), map[string]string{"newPassword": err.Error()})
+		return
+	case errors.Is(err, auth.ErrNoPassword):
+		writeError(w, http.StatusConflict, "setup_required", "admin password is not set", nil)
+		return
+	case err != nil:
+		s.internalError(w, "change password", err)
+		return
+	}
+
+	s.setSessionCookie(w, r, session)
+	writeJSON(w, http.StatusOK, map[string]bool{"authenticated": true})
+}
+
+func (s *Server) setSessionCookie(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     auth.CookieName,
+		Value:    session.Token,
+		Path:     "/",
+		HttpOnly: true,
+		Secure:   s.secureCookie(r),
+		SameSite: http.SameSiteLaxMode,
+		Expires:  session.ExpiresAt,
+		MaxAge:   int(s.cfg.Auth.SessionTTL().Seconds()),
+	})
+}
+
+func (s *Server) clearSessionCookie(w http.ResponseWriter, r *http.Request) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     auth.CookieName,
+		Value:    "",
+		Path:     "/",
+		HttpOnly: true,
+		Secure:   s.secureCookie(r),
+		SameSite: http.SameSiteLaxMode,
+		Expires:  time.Unix(1, 0),
+		MaxAge:   -1,
+	})
+}
+
+func (s *Server) secureCookie(r *http.Request) bool {
+	if s.cfg.SecureCookies || r.TLS != nil {
+		return true
+	}
+	return strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
+}
+
+func (s *Server) internalError(w http.ResponseWriter, action string, err error) {
+	s.cfg.Logger.Error(action, "error", err)
+	writeError(w, http.StatusInternalServerError, "internal_error", "internal error", nil)
+}
+
+func retryAfterSeconds(after time.Duration) int {
+	seconds := int(after / time.Second)
+	if after%time.Second != 0 {
+		seconds++
+	}
+	if seconds < 1 {
+		return 1
+	}
+	return seconds
+}
+
+func readJSON(w http.ResponseWriter, r *http.Request, target any) error {
+	contentType := r.Header.Get("Content-Type")
+	if !strings.HasPrefix(strings.ToLower(contentType), "application/json") {
+		return errUnsupportedMedia
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(target); err != nil {
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			return errors.New("request body is too large")
+		}
+		return errors.New("request body must be valid JSON")
+	}
+	if err := decoder.Decode(&struct{}{}); err != io.EOF {
+		return errors.New("request body must contain a single JSON object")
+	}
+	return nil
+}
+
+func writeBodyError(w http.ResponseWriter, err error) {
+	if errors.Is(err, errUnsupportedMedia) {
+		writeError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", err.Error(), nil)
+		return
+	}
+	writeError(w, http.StatusBadRequest, "invalid_request", err.Error(), nil)
+}
+
+func (s *Server) baseSessionResponse(authenticated bool) sessionResponse {
+	return sessionResponse{
+		Authenticated: authenticated,
+		SetupRequired: false,
+		Version:       s.cfg.Version,
+		Demo:          s.cfg.Demo,
+		TimeZone:      s.cfg.Location.String(),
+	}
+}
+
+type errorResponse struct {
+	Error  string            `json:"error"`
+	Code   string            `json:"code,omitempty"`
+	Fields map[string]string `json:"fields,omitempty"`
+}
+
+func writeError(w http.ResponseWriter, status int, code, message string, fields map[string]string) {
+	writeJSON(w, status, errorResponse{Error: message, Code: code, Fields: fields})
+}
+
+func writeJSON(w http.ResponseWriter, status int, value any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(value)
+}

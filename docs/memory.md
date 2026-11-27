@@ -46,6 +46,9 @@
 - `go-containerregistry` uses HTTP for localhost registries and retries a 401 challenge with basic auth, so an `httptest` server wrapping `pkg/registry` is enough to test public and private registry checks.
 - Registry checks return the failure status inside `model.CheckResult` instead of a Go error; the run layer never aborts a batch because one manifest lookup failed.
 - Scheduler math uses naive local wall-clock time via `time.Date`, so DST transitions can shift a window boundary by an hour; accepted for a NAS-local maintenance window.
+- Authentication uses signed stateless cookies, so logout and password change invalidate sessions by bumping a persisted epoch; there is no per-device revocation.
+- Tests use bcrypt cost 4; production sessions use cost 12, and the first-run setup/login latency on the NAS is expected to be a few hundred milliseconds.
+- `X-Forwarded-For` is honored for rate limiting only when the direct connection comes from loopback, matching the DSM reverse-proxy deployment; a direct LAN client cannot spoof its key.
 - `NextRun` may legitimately return a time in the past (overdue inside the window); the ticker treats `next <= now` as due instead of requiring a future timestamp.
 - Plan mounts combine existing `HostConfig.Mounts` (preserves volume options) with inspect mounts for targets not covered by `Binds`; this is what keeps anonymous volumes alive without duplicating bind mounts.
 

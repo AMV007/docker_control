@@ -25,7 +25,7 @@ flowchart LR
 ## Runtime topology
 
 - `dockup` binary from `/var/packages/dockup/target/dockup`.
-- Data: `/var/packages/dockup/var/dockup.db` (bbolt, 0600), log `/var/packages/dockup/var/dockup.log`.
+- Data: `/var/packages/dockup/var/dockup.db` (bbolt, 0600), log `/var/packages/dockup/var/dockup.log`. The `--data` flag overrides the database path; demo mode defaults to `data/dockup.db`.
 - Listener: `0.0.0.0:8099` (fixed). UI and API are same-origin, so no CORS.
 - Service user: root (Docker socket). DSM package privilege `run-as: root`.
 - The React build is embedded with `//go:embed`; no static files on disk except the binary.
@@ -183,7 +183,7 @@ All endpoints except `session`, `setup`, `login` and `health` require auth. Muta
 
 Buckets:
 
-- `meta`: password hash, session secret, schema version, last run summary, scheduler timestamps.
+- `meta`: password hash, session secret and epoch, schema version, last run summary, scheduler timestamps.
 - `policies`: key = container name → Policy.
 - `history`: key = big-endian sequence → HistoryEntry; secondary index bucket by time for pagination; prune to 1000.
 - `settings`: single JSON document.
@@ -193,13 +193,16 @@ All writes happen in bbolt transactions. The database file is created with 0600;
 
 ## Auth and security
 
-- Password: bcrypt (cost 12), minimum 10 characters.
-- Session cookie: random 32-byte session ID signed with HMAC-SHA256 secret stored in `meta`; payload includes expiry (30 days). Logout and password change bump a session epoch stored in `meta`, invalidating all cookies.
-- Login rate limit: 5 failures per minute per remote IP (in-memory token bucket), 429 with `Retry-After`.
-- CSRF: same-origin check + custom header on mutations; cookies `HttpOnly`, `SameSite=Lax`, `Secure` when the request is HTTPS.
+- Password: bcrypt (cost 12), minimum 10 characters (runes) and at most 72 bytes. First-run setup is atomic: only one concurrent request can create the password, and success issues a session cookie immediately.
+- Session token: base64url claims `{epoch, issuedAt}` plus an HMAC-SHA256 signature using a 32-byte secret stored in `meta`. Lifetime is 30 days. Password change and logout advance a persisted session epoch, invalidating every existing cookie; password change issues one fresh cookie for the current browser.
+- Cookie: `dockup_session`, `HttpOnly`, `SameSite=Lax`, `Path=/`, `Max-Age` 30 days. `Secure` is set when the request is TLS, when `X-Forwarded-Proto: https` is present (DSM reverse proxy), or when `Config.SecureCookies` is on.
+- Login rate limit: 5 failures per minute per client IP using a sliding window, 429 with `Retry-After`. `X-Forwarded-For` is trusted only when the direct peer is loopback (reverse proxy); otherwise the socket address is used.
+- CSRF: every mutation requires `X-DockUp-Request: 1`; when `Origin` is present it must match the request host. This also applies to login and setup. Protected routes require a valid session first (401), then the CSRF checks (403).
+- `GET /api/session` is public and returns `{authenticated, setupRequired, version, demo, timeZone}`; `GET /api/health` stays public and unauthenticated.
+- JSON handlers require `Content-Type: application/json`, reject unknown fields, limit bodies to 1 MB and accept exactly one object. Errors use `{error, code, fields?}`.
 - Secrets (Telegram token, registry passwords, webhook secret) are stored in bbolt, never returned by the API (masked as `"********"`), never logged.
 - The service runs as root; the attack surface is limited to the fixed API, Docker operations needed by the updater, and outbound notifications. No shell is used except `synodsmnotify` with fixed arguments.
-- Request bodies are limited (1 MB), JSON decoding is strict, container names are validated against Docker's name grammar.
+- Container names are validated against Docker's name grammar.
 
 ## Frontend
 

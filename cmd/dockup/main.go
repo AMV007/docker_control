@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"flag"
 	"fmt"
 	"log/slog"
@@ -12,6 +11,9 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/maxim/dockup/internal/auth"
+	"github.com/maxim/dockup/internal/httpapi"
+	"github.com/maxim/dockup/internal/store"
 	"github.com/maxim/dockup/internal/version"
 	"github.com/maxim/dockup/internal/webui"
 )
@@ -26,6 +28,7 @@ func main() {
 func run() error {
 	var (
 		port       = flag.Int("port", 8099, "HTTP port")
+		dataPath   = flag.String("data", "", "path to the bbolt database")
 		fakeEngine = flag.Bool("fake-engine", false, "use the in-memory demo engine")
 		showVer    = flag.Bool("version", false, "print version and exit")
 	)
@@ -43,19 +46,29 @@ func run() error {
 		logger.Info("demo mode enabled", "engine", "fake")
 	}
 
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]string{
-			"status":  "ok",
-			"version": version.Version,
-		})
+	if *dataPath == "" {
+		if *fakeEngine {
+			*dataPath = "data/dockup.db"
+		} else {
+			*dataPath = "/var/packages/dockup/var/dockup.db"
+		}
+	}
+	db, err := store.Open(*dataPath)
+	if err != nil {
+		return fmt.Errorf("open store: %w", err)
+	}
+	defer db.Close()
+
+	api := httpapi.New(httpapi.Config{
+		Auth:    auth.New(db),
+		Logger:  logger,
+		Version: version.Version,
+		Demo:    *fakeEngine,
 	})
-	mux.Handle("/", webui.Handler())
 
 	server := &http.Server{
 		Addr:              fmt.Sprintf(":%d", *port),
-		Handler:           mux,
+		Handler:           api.Handler(webui.Handler()),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
@@ -64,7 +77,7 @@ func run() error {
 
 	errCh := make(chan error, 1)
 	go func() {
-		logger.Info("dockup listening", "addr", server.Addr, "version", version.Version)
+		logger.Info("dockup listening", "addr", server.Addr, "version", version.Version, "data", *dataPath)
 		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			errCh <- err
 		}

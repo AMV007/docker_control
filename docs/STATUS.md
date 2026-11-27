@@ -2,7 +2,7 @@
 
 ## Current state
 
-Step 7 is done: DSM, Telegram and webhook delivery with event selection, test messages, per-channel status and secret redaction. Step 8 (auth) is next. Tests: model, store, docker, fake, updater, registry, scheduler, notify, webui Go suites, 1 Vitest.
+Step 8 is done: first-run setup, bcrypt password, signed 30-day session cookie with epoch invalidation, login rate limiting and CSRF middleware. Step 9 (core REST API) is next. Tests: model, store, docker, fake, updater, registry, scheduler, notify, auth, httpapi, webui Go suites, 1 Vitest.
 
 ## Implementation plan
 
@@ -48,7 +48,7 @@ Step 7 is done: DSM, Telegram and webhook delivery with event selection, test me
   - **Files:** `internal/notify/`, tests.
   - **Done:** event formatter; DSM availability detection and exec via a fake runner; Telegram and webhook against `httptest` (success, non-2xx, secret header); channel failures logged without affecting history; tests green.
 
-- [ ] 8. Auth and session API
+- [x] 8. Auth and session API
   - **Goal:** first-run setup, login, logout, password change, session cookies, rate limiting and CSRF middleware.
   - **Requirements:** FR-3.7.1–FR-3.7.3.
   - **Files:** `internal/auth/`, `internal/httpapi/auth.go`, `internal/httpapi/middleware.go`, tests.
@@ -127,6 +127,8 @@ Step 7 is done: DSM, Telegram and webhook delivery with event selection, test me
 - Check-history and lightweight metrics (last check duration, registry latency).
 
 ## Journal
+
+- 2026-11-27: Step 8 complete — atomic first-run setup, bcrypt cost 12, HMAC session tokens with epoch invalidation, 5/min per-IP login limiter, HttpOnly/SameSite cookies with HTTPS detection, CSRF middleware, strict JSON bodies; store, manager, limiter and HTTP handler tests green.
 
 - 2026-11-27: Step 7 complete — event formatting, DSM exec adapter, Telegram bot API and webhook with optional secret header, filtered delivery, 15 s timeouts, channel statuses, token/URL redaction; httptest and fake-exec tests green.
 

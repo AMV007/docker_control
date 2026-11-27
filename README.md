@@ -53,6 +53,8 @@ Run without Docker using the seeded fake engine:
 ./build/dockup --fake-engine --port 8099
 ```
 
+Demo mode stores its database in `data/dockup.db`. Use `--data /path/to/dockup.db` to override it. The first browser visit asks for an admin password (minimum 10 characters); there is no default password.
+
 ## Install on Synology
 
 1. Download `dockup-<version>-x86_64.spk` from `build/dist/`.
