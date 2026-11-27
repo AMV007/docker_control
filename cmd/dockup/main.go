@@ -12,7 +12,10 @@ import (
 	"time"
 
 	"github.com/maxim/dockup/internal/auth"
+	"github.com/maxim/dockup/internal/docker"
+	"github.com/maxim/dockup/internal/docker/fake"
 	"github.com/maxim/dockup/internal/httpapi"
+	"github.com/maxim/dockup/internal/notify"
 	"github.com/maxim/dockup/internal/store"
 	"github.com/maxim/dockup/internal/version"
 	"github.com/maxim/dockup/internal/webui"
@@ -59,11 +62,32 @@ func run() error {
 	}
 	defer db.Close()
 
+	var engine docker.Engine
+	if *fakeEngine {
+		engine = fake.New()
+	} else {
+		client, err := docker.New("", logger)
+		if err != nil {
+			return err
+		}
+		defer client.Close()
+		engine = client
+	}
+
+	logPath := ""
+	if !*fakeEngine {
+		logPath = "/var/packages/dockup/var/dockup.log"
+	}
 	api := httpapi.New(httpapi.Config{
-		Auth:    auth.New(db),
-		Logger:  logger,
-		Version: version.Version,
-		Demo:    *fakeEngine,
+		Auth:     auth.New(db),
+		Store:    db,
+		Engine:   engine,
+		Notifier: notify.New(db.Settings, logger),
+		Logger:   logger,
+		Version:  version.Version,
+		Demo:     *fakeEngine,
+		DataPath: *dataPath,
+		LogPath:  logPath,
 	})
 
 	server := &http.Server{

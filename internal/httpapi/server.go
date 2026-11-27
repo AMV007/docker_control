@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +12,11 @@ import (
 	"time"
 
 	"github.com/maxim/dockup/internal/auth"
+	"github.com/maxim/dockup/internal/docker"
+	"github.com/maxim/dockup/internal/model"
+	"github.com/maxim/dockup/internal/notify"
+	"github.com/maxim/dockup/internal/registry"
+	"github.com/maxim/dockup/internal/store"
 )
 
 const maxBodyBytes = 1 << 20
@@ -20,16 +26,28 @@ var errUnsupportedMedia = errors.New("Content-Type must be application/json")
 // Config configures the API server.
 type Config struct {
 	Auth          *auth.Manager
+	Store         *store.Store
+	Engine        docker.Engine
+	Notifier      *notify.Dispatcher
+	RegistryCheck RegistryCheckFunc
 	Logger        *slog.Logger
 	Version       string
 	Demo          bool
 	SecureCookies bool
 	Location      *time.Location
+	DataPath      string
+	LogPath       string
+	StartedAt     time.Time
 }
+
+// RegistryCheckFunc performs a manifest check for the registry test endpoint.
+type RegistryCheckFunc func(ctx context.Context, image string, localDigests []string, credentials []model.RegistryCredential) model.CheckResult
 
 // Server serves the DockUp API and the SPA fallback.
 type Server struct {
-	cfg Config
+	cfg       Config
+	checker   RegistryCheckFunc
+	startedAt time.Time
 }
 
 // New creates an API server.
@@ -40,7 +58,14 @@ func New(cfg Config) *Server {
 	if cfg.Location == nil {
 		cfg.Location = time.Local
 	}
-	return &Server{cfg: cfg}
+	if cfg.StartedAt.IsZero() {
+		cfg.StartedAt = time.Now()
+	}
+	checker := cfg.RegistryCheck
+	if checker == nil {
+		checker = registry.NewChecker(cfg.Logger).Check
+	}
+	return &Server{cfg: cfg, checker: checker, startedAt: cfg.StartedAt}
 }
 
 // Handler returns the API routes with the optional SPA fallback.
@@ -52,6 +77,16 @@ func (s *Server) Handler(fallback http.Handler) http.Handler {
 	mux.Handle("POST /api/login", s.mutation(http.HandlerFunc(s.handleLogin)))
 	mux.Handle("POST /api/logout", s.authenticated(s.mutation(http.HandlerFunc(s.handleLogout))))
 	mux.Handle("POST /api/password", s.authenticated(s.mutation(http.HandlerFunc(s.handlePassword))))
+	mux.Handle("GET /api/overview", s.authenticated(http.HandlerFunc(s.handleOverview)))
+	mux.Handle("GET /api/containers", s.authenticated(http.HandlerFunc(s.handleContainers)))
+	mux.Handle("GET /api/containers/{name}", s.authenticated(http.HandlerFunc(s.handleContainer)))
+	mux.Handle("PATCH /api/containers/{name}", s.authenticated(s.mutation(http.HandlerFunc(s.handlePatchContainer))))
+	mux.Handle("GET /api/history", s.authenticated(http.HandlerFunc(s.handleHistory)))
+	mux.Handle("GET /api/history/{id}", s.authenticated(http.HandlerFunc(s.handleHistoryEntry)))
+	mux.Handle("GET /api/settings", s.authenticated(http.HandlerFunc(s.handleSettings)))
+	mux.Handle("PUT /api/settings", s.authenticated(s.mutation(http.HandlerFunc(s.handleSaveSettings))))
+	mux.Handle("POST /api/settings/test/{channel}", s.authenticated(s.mutation(http.HandlerFunc(s.handleNotificationTest))))
+	mux.Handle("POST /api/registries/test", s.authenticated(s.mutation(http.HandlerFunc(s.handleRegistryTest))))
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "not found", nil)
 	})

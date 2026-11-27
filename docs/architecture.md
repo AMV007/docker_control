@@ -54,8 +54,8 @@ Dependency direction: `cmd` → `httpapi`, `run`, `scheduler`; `run` → `update
 
 ## Domain types
 
-- `Container`: ID, name, image reference, tag, state, health, image ID, repo digests, compose project/service, restart policy, networks, ports, mounts, auto-remove, swarm, created time.
-- `Policy`: keyed by container name; `AutoUpdate` bool, `Source` (`ui` or `label`), updated time.
+- `Container`: ID, name, image reference, tag, state, health, image ID, repo digests, compose project/service, restart policy, networks, ports, mounts, labels, auto-remove, swarm, created time, last update time.
+- `Policy`: keyed by container name; `AutoUpdate` bool, `Source` (`ui`, `label` or `default`), updated time. A stored UI policy wins; otherwise `dockup.enable=true|false` labels apply; unsafe containers are always reported as disabled.
 - `Settings`: schedule, maintenance window, health timeout/settle, notifications, registries, retention.
 - `UpdateStatus`: `unknown | up-to-date | available | check-failed | pinned | local`, with remote digest, error, checked time.
 - `HistoryEntry`: see TZ FR-3.6.1, plus run ID and trigger.
@@ -171,13 +171,22 @@ A process-wide mutex prevents concurrent runs; a manual update during an active 
 | POST | `/api/run-now` | full scheduled run now |
 | GET | `/api/runs/{id}` | run snapshot |
 | GET | `/api/events` | SSE stream of run progress |
-| GET | `/api/history` | paginated history |
+| GET | `/api/history` | paginated history (`container`, `status`, `limit`, `offset`) |
 | GET | `/api/history/{id}` | history entry |
 | GET/PUT | `/api/settings` | settings (secrets masked) |
 | POST | `/api/settings/test/{dsm\|telegram\|webhook}` | send test |
 | POST | `/api/registries/test` | registry check |
 
 All endpoints except `session`, `setup`, `login` and `health` require auth. Mutations require `X-DockUp-Request: 1`, JSON content type and same-origin.
+
+Non-run endpoints are implemented first: overview, containers, settings, history and test endpoints. Run endpoints (`check`, `update`, `update-all`, `run-now`, runs/SSE) arrive with the run manager.
+
+- `GET /api/overview` returns version/demo/timezone/uptime/data paths, Docker connectivity and version, counts (total/enabled/updates available/problems), scheduler state, last run summary, and in-memory notification channel status. It stays 200 with `docker.connected=false` plus an error when Docker is down.
+- `GET /api/containers` merges Docker inventory with stored policies, checks and latest history time. Responses use `{"containers":[...]}`; detail uses `{"container":...,"history":[...]}`.
+- `PATCH /api/containers/{name}` accepts `{"autoUpdate":bool}`. Unsafe containers return 409; the stored policy source is `ui`.
+- `PUT /api/settings` validates the full settings document; blank or `"********"` secrets keep the stored value. Field errors are returned as `fields`. GET/PUT always return masked secrets.
+- `POST /api/registries/test` accepts `{image, host?, username?, password?}`, uses saved credentials when request credentials are absent, and returns `{ok,status,remoteDigest?,error?}`. An explicit image is required because a credential alone has no repository.
+- `POST /api/settings/test/{dsm|telegram|webhook}` bypasses the channel enabled toggle, sends a test event and returns 502 with the redacted error on failure.
 
 ## Persistence (bbolt)
 

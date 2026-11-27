@@ -4,25 +4,27 @@ import "time"
 
 // Container is the dashboard representation of a Docker container.
 type Container struct {
-	ID            string      `json:"id"`
-	Name          string      `json:"name"`
-	Image         string      `json:"image"`
-	Tag           string      `json:"tag"`
-	ImageID       string      `json:"imageId"`
-	RepoDigests   []string    `json:"repoDigests,omitempty"`
-	State         string      `json:"state"`
-	Health        string      `json:"health"`
-	Project       string      `json:"project,omitempty"`
-	Service       string      `json:"service,omitempty"`
-	RestartPolicy string      `json:"restartPolicy,omitempty"`
-	Created       time.Time   `json:"created"`
-	Networks      []string    `json:"networks,omitempty"`
-	Ports         []Port      `json:"ports,omitempty"`
-	Mounts        []Mount     `json:"mounts,omitempty"`
-	AutoUpdate    bool        `json:"autoUpdate"`
-	PolicySource  string      `json:"policySource,omitempty"`
-	UnsafeReason  string      `json:"unsafeReason,omitempty"`
-	Check         CheckResult `json:"check"`
+	ID            string            `json:"id"`
+	Name          string            `json:"name"`
+	Image         string            `json:"image"`
+	Tag           string            `json:"tag"`
+	ImageID       string            `json:"imageId"`
+	RepoDigests   []string          `json:"repoDigests,omitempty"`
+	State         string            `json:"state"`
+	Health        string            `json:"health"`
+	Project       string            `json:"project,omitempty"`
+	Service       string            `json:"service,omitempty"`
+	RestartPolicy string            `json:"restartPolicy,omitempty"`
+	Created       time.Time         `json:"created"`
+	LastUpdateAt  *time.Time        `json:"lastUpdateAt,omitempty"`
+	Networks      []string          `json:"networks,omitempty"`
+	Ports         []Port            `json:"ports,omitempty"`
+	Mounts        []Mount           `json:"mounts,omitempty"`
+	AutoUpdate    bool              `json:"autoUpdate"`
+	PolicySource  string            `json:"policySource,omitempty"`
+	UnsafeReason  string            `json:"unsafeReason,omitempty"`
+	Labels        map[string]string `json:"labels,omitempty"`
+	Check         CheckResult       `json:"check"`
 }
 
 // Port is a container port mapping.

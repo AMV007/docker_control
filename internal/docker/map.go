@@ -15,6 +15,7 @@ import (
 const (
 	LabelComposeProject = "com.docker.compose.project"
 	LabelComposeService = "com.docker.compose.service"
+	LabelAutoUpdate     = "dockup.enable"
 	labelSwarmService   = "com.docker.swarm.service.id"
 	labelSwarmTask      = "com.docker.swarm.task.id"
 )
@@ -56,6 +57,12 @@ func MapInspect(inspect container.InspectResponse, repoDigests []string) model.C
 		}
 		out.Project = inspect.Config.Labels[LabelComposeProject]
 		out.Service = inspect.Config.Labels[LabelComposeService]
+		if len(inspect.Config.Labels) > 0 {
+			out.Labels = make(map[string]string, len(inspect.Config.Labels))
+			for key, value := range inspect.Config.Labels {
+				out.Labels[key] = value
+			}
+		}
 		if out.Name == "" {
 			out.Name = inspect.Config.Hostname
 		}

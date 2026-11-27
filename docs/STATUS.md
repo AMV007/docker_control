@@ -2,7 +2,7 @@
 
 ## Current state
 
-Step 8 is done: first-run setup, bcrypt password, signed 30-day session cookie with epoch invalidation, login rate limiting and CSRF middleware. Step 9 (core REST API) is next. Tests: model, store, docker, fake, updater, registry, scheduler, notify, auth, httpapi, webui Go suites, 1 Vitest.
+Step 9 is done: overview, containers/detail/policy, settings with secret merging, history and registry/notification test endpoints over the fake engine. Step 10 (run manager, progress, SSE) is next. Tests: model, store, docker, fake, updater, registry, scheduler, notify, auth, httpapi, webui Go suites, 1 Vitest.
 
 ## Implementation plan
 
@@ -54,7 +54,7 @@ Step 8 is done: first-run setup, bcrypt password, signed 30-day session cookie w
   - **Files:** `internal/auth/`, `internal/httpapi/auth.go`, `internal/httpapi/middleware.go`, tests.
   - **Done:** setup allowed once; bcrypt hashes; 30-day signed HttpOnly cookie; logout and password change invalidate sessions; 5 failures/minute rate limit; mutations rejected without session, origin or `X-DockUp-Request`; handler tests green.
 
-- [ ] 9. Core REST API
+- [x] 9. Core REST API
   - **Goal:** containers, overview, settings, history and registry test endpoints over the fake engine.
   - **Requirements:** FR-3.1.1, FR-3.1.4, FR-3.1.5, FR-3.2.1, FR-3.2.2, FR-3.2.4, FR-3.3.1 (endpoint), FR-3.4.4 (controls), FR-3.6.2, FR-3.7.4.
   - **Files:** `internal/httpapi/` handlers and routes, tests.
@@ -127,6 +127,8 @@ Step 8 is done: first-run setup, bcrypt password, signed 30-day session cookie w
 - Check-history and lightweight metrics (last check duration, registry latency).
 
 ## Journal
+
+- 2026-11-27: Step 9 complete — overview counts and Docker status, authenticated container list/detail and UI/label policy resolution, masked settings with blank-secret preservation, paginated history, notifier test buttons and registry credential probe; fake-engine API tests green.
 
 - 2026-11-27: Step 8 complete — atomic first-run setup, bcrypt cost 12, HMAC session tokens with epoch invalidation, 5/min per-IP login limiter, HttpOnly/SameSite cookies with HTTPS detection, CSRF middleware, strict JSON bodies; store, manager, limiter and HTTP handler tests green.
 

@@ -3,6 +3,7 @@ package store
 import (
 	"encoding/binary"
 	"fmt"
+	"time"
 
 	bolt "go.etcd.io/bbolt"
 
@@ -138,4 +139,24 @@ func (s *Store) HistoryEntry(id uint64) (model.HistoryEntry, bool, error) {
 		return decodeJSON(raw, &entry)
 	})
 	return entry, found, err
+}
+
+// LatestHistoryByContainer returns the finish time of the newest entry for
+// every container.
+func (s *Store) LatestHistoryByContainer() (map[string]time.Time, error) {
+	out := make(map[string]time.Time)
+	err := s.db.View(func(tx *bolt.Tx) error {
+		cursor := tx.Bucket(bucketHistory).Cursor()
+		for k, v := cursor.Last(); k != nil; k, v = cursor.Prev() {
+			var entry model.HistoryEntry
+			if err := decodeJSON(v, &entry); err != nil {
+				return err
+			}
+			if _, seen := out[entry.Container]; !seen {
+				out[entry.Container] = entry.FinishedAt
+			}
+		}
+		return nil
+	})
+	return out, err
 }

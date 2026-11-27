@@ -14,6 +14,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 
 	"github.com/maxim/dockup/internal/auth"
+	"github.com/maxim/dockup/internal/docker/fake"
 	"github.com/maxim/dockup/internal/store"
 )
 
@@ -21,10 +22,11 @@ type testAPI struct {
 	handler http.Handler
 	auth    *auth.Manager
 	store   *store.Store
+	engine  *fake.Engine
 	now     *time.Time
 }
 
-func newTestAPI(t *testing.T) *testAPI {
+func newTestAPI(t *testing.T, configure ...func(*Config)) *testAPI {
 	t.Helper()
 	s, err := store.Open(filepath.Join(t.TempDir(), "dockup.db"))
 	if err != nil {
@@ -40,17 +42,27 @@ func newTestAPI(t *testing.T) *testAPI {
 		auth.WithBcryptCost(bcrypt.MinCost),
 		auth.WithLimiter(limiter),
 	)
-	server := New(Config{
+	engine := fake.New()
+	cfg := Config{
 		Auth:     manager,
+		Store:    s,
+		Engine:   engine,
 		Logger:   slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Version:  "test",
 		Demo:     true,
 		Location: time.UTC,
-	})
+		DataPath: "test.db",
+		LogPath:  "test.log",
+	}
+	for _, fn := range configure {
+		fn(&cfg)
+	}
+	server := New(cfg)
 	return &testAPI{
 		handler: server.Handler(nil),
 		auth:    manager,
 		store:   s,
+		engine:  engine,
 		now:     &now,
 	}
 }

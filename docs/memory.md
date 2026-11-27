@@ -47,6 +47,10 @@
 - Registry checks return the failure status inside `model.CheckResult` instead of a Go error; the run layer never aborts a batch because one manifest lookup failed.
 - Scheduler math uses naive local wall-clock time via `time.Date`, so DST transitions can shift a window boundary by an hour; accepted for a NAS-local maintenance window.
 - Authentication uses signed stateless cookies, so logout and password change invalidate sessions by bumping a persisted epoch; there is no per-device revocation.
+- Policy resolution lives in `httpapi.applyPolicy`: a stored UI policy overrides `dockup.enable`; otherwise the label wins; unsafe containers are forced to disabled. Policy is keyed by container name, not image.
+- Registry credentials have no repository, so the registry test endpoint requires an explicit image reference; it reuses saved credentials unless the request supplies username/password.
+- `model.Settings.MergeSecrets` is the single implementation of blank/masked secret preservation for settings PUT.
+- The API distinguishes Docker not-found with `docker/errdefs`; the fake engine wraps its missing-container errors the same way.
 - Tests use bcrypt cost 4; production sessions use cost 12, and the first-run setup/login latency on the NAS is expected to be a few hundred milliseconds.
 - `X-Forwarded-For` is honored for rate limiting only when the direct connection comes from loopback, matching the DSM reverse-proxy deployment; a direct LAN client cannot spoof its key.
 - `NextRun` may legitimately return a time in the past (overdue inside the window); the ticker treats `next <= now` as due instead of requiring a future timestamp.

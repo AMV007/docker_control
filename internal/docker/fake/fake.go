@@ -10,6 +10,7 @@ import (
 
 	"github.com/docker/docker/api/types/container"
 	"github.com/docker/docker/api/types/network"
+	"github.com/docker/docker/errdefs"
 
 	"github.com/maxim/dockup/internal/docker"
 	"github.com/maxim/dockup/internal/model"
@@ -216,7 +217,7 @@ func (e *Engine) Inspect(_ context.Context, name string) (container.InspectRespo
 	defer e.mu.Unlock()
 	c := e.find(name)
 	if c == nil {
-		return container.InspectResponse{}, fmt.Errorf("container %q not found", name)
+		return container.InspectResponse{}, errdefs.NotFound(fmt.Errorf("container %q not found", name))
 	}
 	return cloneInspect(c.inspect), nil
 }
