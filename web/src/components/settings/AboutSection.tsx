@@ -69,7 +69,7 @@ export function AboutSection({ overview, overviewError, session }: AboutSectionP
           <Row label="Install notes">
             <a
               className="du-link"
-              href="https://github.com/maxim/dockup/blob/main/README.md#install-on-synology"
+              href="https://github.com/AMV007/docker_control/blob/master/README.md#install-on-synology"
               target="_blank"
               rel="noreferrer"
             >

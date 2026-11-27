@@ -384,6 +384,9 @@ describe('settings screen', () => {
     expect(about.getByText('Europe/Moscow')).toBeInTheDocument()
     expect(about.getByText('/volume1/dockup/dockup.db')).toBeInTheDocument()
     expect(about.getByText('1h 1m')).toBeInTheDocument()
-    expect(about.getByRole('link', { name: 'DockUp README on GitHub' })).toBeInTheDocument()
+    expect(about.getByRole('link', { name: 'DockUp README on GitHub' })).toHaveAttribute(
+      'href',
+      'https://github.com/AMV007/docker_control/blob/master/README.md#install-on-synology',
+    )
   })
 })

@@ -22,3 +22,6 @@ node_modules/
 
 # OS
 .DS_Store
+
+# Local review artifact
+my_branch_review_report.txt

@@ -29,6 +29,7 @@ cmd/dockup/         service entry point
 internal/           backend packages (see docs/architecture.md)
 web/                React app
 packaging/          SPK metadata, lifecycle scripts, UI registration and validation
+spksrc/             draft SynoCommunity spksrc overlay (cross/dockup, spk/dockup)
 docs/               requirements, screens, architecture, status, memory
 scripts/            real-Docker E2E helper
 ```
@@ -107,20 +108,23 @@ Packages installed this way are updated through Package Center. Do not add the r
 
 ### What must be true before submission
 
-- The source repository is public, has the MIT `LICENSE`, and has a reproducible build for the supported architectures.
-- The package is ported to spksrc: source lives in `cross/dockup` (Go build plus the React build) and package metadata/scripts/icons live in `spk/dockup`. The current local `make spk` output is a prebuilt convenience package; it is not a substitute for the spksrc source port.
-- The root/Docker-socket design is approved. The local package currently uses `"run-as": "root"` in `packaging/conf/privilege`; SynoCommunity normally uses `SERVICE_USER = auto` (`sc-dockup`). Because `/var/run/docker.sock` is root-owned, either get explicit maintainer approval for root or add a privileged helper/socket permission path. Do not submit the rooted package silently.
+- The source repository is public at [`AMV007/docker_control`](https://github.com/AMV007/docker_control), has the MIT `LICENSE`, and has a reproducible build for the supported architectures. The private GitLab origin remains the working remote. `spksrc/cross/dockup/Makefile` downloads `https://github.com/AMV007/docker_control/archive/refs/tags/v0.1.0.tar.gz`; the GitHub `v0.1.0` tag still has to be created and pushed, then `cross/dockup/digests` must be generated.
+- A draft spksrc overlay is staged in `spksrc/cross/dockup` and `spksrc/spk/dockup`; see [`spksrc/README.md`](spksrc/README.md). It has been dry-run and built locally for `x64` and `aarch64` against a local source mirror, but not yet from the public `v0.1.0` tag or installed on DSM. The local `make spk` output is a prebuilt convenience package, not a substitute for the spksrc source port.
+- The Docker-socket design is **not approved**. The local package uses `"run-as": "root"`; the spksrc draft uses `SERVICE_USER = auto` (`sc-dockup`) plus `SYSTEM_GROUP = root` (override `DOCKER_GROUP=docker` when that group exists). DSM 7 normally blocks root run-as for unsigned packages, so either get explicit maintainer approval for root-group access or add a reviewed privileged-helper/socket-permission path. Do not submit this as a silently rooted package.
 - DSM 7.2 architectures are tested: `x64` (Intel/AMD) and `aarch64` (64-bit ARM). ARMv7 is not supported because Container Manager is not available for 32-bit ARM NAS models.
 
 ### Submission workflow
 
 1. Ask maintainers first in a GitHub issue or the SynoCommunity Discord `#package-dev` channel, especially about Docker socket/root access.
-2. Fork `SynoCommunity/spksrc`, create a branch (for example `add-dockup`), and add:
-   - `cross/dockup/Makefile` using `mk/spksrc.cross-go.mk`, with `GO_SRC_DIR`, `GO_BUILD_ARGS`, and the frontend build step;
-   - `spk/dockup/Makefile` with `SPK_NAME = dockup`, `SPK_VERS`, `SPK_REV = 1`, `DEPENDS = cross/dockup`, `STARTABLE = yes`, `SERVICE_PORT = 8099`, `LICENSE = MIT`, and the service user decision;
-   - `spk/dockup/src/` lifecycle scripts, resource/port files, icons, and the main-menu configuration.
-3. Build the spksrc package for the supported archs (spksrc uses `x64`, not the local `x86_64` label):
+2. Fork `SynoCommunity/spksrc`, create a branch (for example `add-dockup`), and copy the staged overlay:
    ```sh
+   cp -R spksrc/cross/dockup  /path/to/spksrc/cross/
+   cp -R spksrc/spk/dockup    /path/to/spksrc/spk/
+   ```
+   The cross Makefile builds the React UI with `native/nodejs-22` and the Go binary with `native/go`; the package Makefile declares the service, port and root-group fallback.
+3. Generate the source checksums after the tag exists, then build the spksrc package for the supported archs (spksrc uses `x64`, not the local `x86_64` label):
+   ```sh
+   make -C cross/dockup ARCH=x64 TCVERSION=7.2 digests
    make -C spk/dockup ARCH=x64 TCVERSION=7.2
    make -C spk/dockup ARCH=aarch64 TCVERSION=7.2
    ```
@@ -132,7 +136,7 @@ Useful references: [contributing](https://docs.synocommunity.com/contributing/),
 
 ## Security
 
-- The service runs as root to access `/var/run/docker.sock`; the web UI is protected by a password (bcrypt), a one-time first-run setup token stored with mode 0600, rate-limited login, signed HttpOnly session cookies and CSRF checks. The setup token is never logged or returned by the API.
+- The local service runs as root to access `/var/run/docker.sock`; the spksrc draft uses `sc-dockup` plus root-group membership. The web UI is protected by a password (bcrypt), a one-time first-run setup token stored with mode 0600, rate-limited login, signed HttpOnly session cookies and CSRF checks. The setup token is never logged or returned by the API.
 - Bind the port to your LAN only or put DockUp behind the DSM reverse proxy with HTTPS. Do not expose port 8099 to the internet.
 - Secrets (Telegram token, registry passwords, webhook secret) are stored in a 0600 database and never returned by the API.
 
