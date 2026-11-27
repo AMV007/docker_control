@@ -79,7 +79,7 @@
 - No real DSM here, so installation scripts are only syntax/structure checked locally.
 
 ### Environment
-- Go toolchain is user-local; `PATH` must include it for every build shell, or use the Makefile (it falls back to `$HOME/.local/go/bin/go`).
+- Go toolchain is user-local; use the Makefile, which falls back to `$HOME/.local/go/bin/go` and `gofmt` when they are not on `PATH`.
 - `web/go.mod` is a deliberate nested module: without it, `go test ./...` walks `web/node_modules` and finds stray Go packages from npm dependencies.
 - Presentation/build tools (icons) must be generated with Go/Python stdlib, not ImageMagick (not installed).
 

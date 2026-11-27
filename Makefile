@@ -3,6 +3,7 @@ SHELL := /bin/bash
 VERSION := $(shell cat VERSION)
 GO_VERSION ?= 1.27.4
 GO ?= $(shell command -v go 2>/dev/null || echo $(HOME)/.local/go/bin/go)
+GOFMT ?= $(shell command -v gofmt 2>/dev/null || echo $(HOME)/.local/go/bin/gofmt)
 LDFLAGS := -s -w -X github.com/maxim/dockup/internal/version.Version=$(VERSION)
 
 .PHONY: tools web-deps web-build ensure-embed build test lint dev-api dev-web clean
@@ -36,7 +37,7 @@ test: ensure-embed
 	@cd web && npm run typecheck
 
 lint: ensure-embed
-	@out="$$(gofmt -l cmd internal)"; if [ -n "$$out" ]; then echo "gofmt required:"; echo "$$out"; exit 1; fi
+	@out="$$($(GOFMT) -l cmd internal)"; if [ -n "$$out" ]; then echo "gofmt required:"; echo "$$out"; exit 1; fi
 	$(GO) vet ./...
 	@cd web && npm run lint
 	@cd web && npm run typecheck
