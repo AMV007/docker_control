@@ -6,6 +6,7 @@ interface ToggleProps {
   checked: boolean
   onChange: (checked: boolean) => void
   label: string
+  ariaLabel?: string
   description?: string
   disabled?: boolean
   disabledReason?: string
@@ -15,6 +16,7 @@ export function Toggle({
   checked,
   onChange,
   label,
+  ariaLabel,
   description,
   disabled = false,
   disabledReason,
@@ -30,6 +32,7 @@ export function Toggle({
           className="du-toggle__input"
           type="checkbox"
           role="switch"
+          aria-label={ariaLabel}
           checked={checked}
           disabled={disabled}
           aria-describedby={descriptionId}

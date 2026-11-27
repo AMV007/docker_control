@@ -208,6 +208,7 @@
 }
 
 .du-toggle__label {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 10px;
@@ -217,10 +218,14 @@
 
 .du-toggle__input {
   position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  width: 42px;
+  height: 24px;
+  margin: 0;
   opacity: 0;
+  cursor: pointer;
 }
 
 .du-toggle__track {
@@ -271,6 +276,7 @@
   color: var(--text);
   font-size: 0.9rem;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .du-toggle__description {

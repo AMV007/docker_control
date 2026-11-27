@@ -91,3 +91,15 @@
 - BrowserRouter relies on the Go SPA fallback for direct `/setup`, `/login`, `/containers`, `/history` and `/settings` loads.
 - The account name is hidden at mobile widths; keep an explicit `aria-label` on the account trigger so its accessible name survives.
 - Playwright artifacts under `.playwright-mcp/` are local only and must stay untracked.
+
+### Frontend dashboard
+- The dashboard fetches overview and containers in parallel and treats a failed containers request as the screen error, even if overview succeeded. Unchecked containers are normalized to `unknown` by the API, not by the screen.
+- `useRunStream` keeps the EventSource connection in one effect and uses refs for start/finish callbacks. Do not call `reload()` directly from an effect on `run`; the lint rule rejects the synchronous setState, so the finish callback triggers the refresh from the SSE event boundary.
+- The SSE endpoint sends the active snapshot on subscribe. On reconnect the hook fetches a known running run by ID; a finished run triggers one dashboard reload.
+- The Toggle input must overlay the 42×24 track and the label must be positioned. A 1×1 absolutely positioned input can sit at the page origin and is neither clickable by Playwright nor reliably hit by a pointer.
+- In mobile card mode, `td::before` must occupy grid column 1 and all cell children must be forced to column 2. Without that, `Health: …` and check details auto-flow under the label column.
+- The fake engine is intentionally empty until step 16. Browser checks of populated dashboard rows use Playwright route fulfillment; the live fake-engine run still verifies the SSE drawer and policy/action wiring.
+- `FakeEventSource` in `web/src/test/eventSource.ts` resets its instance list per test and emits `open`/`run`/`error`; use it for dashboard SSE tests.
+- The last-run card uses relative time as its large value and keeps the result in a badge, avoiding a duplicate result title.
+- While a run is active, confirmation primary buttons are disabled, but the dialog can still be dismissed; only the action that is currently starting blocks closing. Do not guard dismissal with the broad `busy` flag.
+- At mobile widths the table header is visually hidden, not `display: none`, so the column names remain in the accessibility tree while rows render as cards.

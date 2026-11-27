@@ -39,14 +39,14 @@ Shown when unauthenticated and setup is complete (FR-3.7.2).
 
 Main screen (FR-3.1.1–FR-3.1.5, FR-3.2.1–FR-3.2.3, FR-3.3.1, FR-3.3.8, FR-3.4.4).
 
-- **Header:** title, scheduler status chip ("Next run: today 03:00" / "Disabled"), buttons "Check now", "Run now", refresh.
-- **Summary cards:** containers total, enabled, updates available, problems (check failures + failures in last run), last run summary (time + result).
+- **Header:** title, scheduler status chip ("Next run: today 03:00" / "Disabled" / warning when enabled without a next run), buttons "Check now", "Run now", refresh.
+- **Summary cards:** containers total, enabled, updates available, problems (check failures + failures in last run), last run (relative time, result badge and counts).
 - **Toolbar:** search input, filter tabs All / Enabled / Updates / Problems, project grouping toggle.
 - **Container list:**
   - Grouped by project when grouping is on; standalone containers under "Standalone".
-  - Row: name, image:tag, state dot + health, project/service badge, update-status badge, last update, toggle, "Check" and "Update" row actions, overflow with details.
+  - Row: name, image:tag, state dot + health, project/service line, update-status badge, last update, toggle, "Check" and "Update" row actions.
   - Enabled toggles are optimistic with rollback on API error and a toast.
-  - Update action disabled unless status is `available` or the user confirms a manual pull; confirmation dialog explains the restart.
+  - Update always opens a confirmation; it explains the restart and, when no newer image is known, that DockUp will pull and update only if the digest changed. While another run is active, confirmation primary actions are disabled but the dialog remains dismissible.
   - Unsafe containers (`--rm`, swarm) show an info tooltip and a disabled toggle (FR-3.3.7).
 - **States:** initial loading skeleton; empty (no containers) with a Container Manager hint; Docker unreachable error with retry; check in progress per row; run in progress with a progress drawer.
 - **Progress drawer:** run title, current container and step, per-container result list, live log (SSE), cancel-free design (runs are short), "Close" when finished.

@@ -2,7 +2,7 @@
 
 ## Current state
 
-Step 11 is done: responsive app shell, route guards, session bootstrap, setup/login/logout, persisted light/dark/system themes, typed API client and tested base components. Step 12 (containers screen) is next. Tests: model, store, docker, fake, updater, registry, scheduler, notify, auth, run, httpapi, webui Go suites, 20 Vitest.
+Step 12 is done: the containers dashboard with summary cards, search/filter/grouping, optimistic policy toggles, checked and manual updates, unsafe-container messaging, SSE progress drawer and responsive states. Step 13 (container details and history screens) is next. Tests: model, store, docker, fake, updater, registry, scheduler, notify, auth, run, httpapi, webui Go suites, 31 Vitest.
 
 ## Implementation plan
 
@@ -72,11 +72,11 @@ Step 11 is done: responsive app shell, route guards, session bootstrap, setup/lo
   - **Files:** `web/src/app`, `components`, `api`, `screens/Setup.tsx`, `screens/Login.tsx`, tests.
   - **Done:** setup → containers and login → containers work against the fake engine; logout; light/dark/system theme persisted; base components (button, field, toggle, badge, dialog, toast); component tests green.
 
-- [ ] 12. Containers screen
+- [x] 12. Containers screen
   - **Goal:** the main dashboard with summary, list, policies, checks, updates and live progress.
   - **Requirements:** FR-3.1.1–FR-3.1.3, FR-3.1.5, FR-3.2.1, FR-3.2.2, FR-3.2.5, FR-3.3.1, FR-3.3.7, FR-3.3.8, FR-3.4.4.
-  - **Files:** `web/src/screens/Containers.tsx` + components/hooks, tests.
-  - **Done:** summary cards, search/filters, project grouping, optimistic toggles, check/update with confirmation, unsafe-container messaging, progress drawer with SSE, loading/empty/error states; component tests green and screen verified in the browser.
+  - **Files:** `web/src/screens/Containers.tsx`, `components/containers/`, `hooks/`, tests.
+  - **Done:** summary cards, search/filters, project grouping, optimistic toggles with rollback, check/update with confirmation, unsafe-container messaging, progress drawer with SSE and reconnect, loading/empty/error/table-to-card states; 11 dashboard tests green, all 31 Vitest green, browser verified with mocked inventory plus a live fake-engine run.
 
 - [ ] 13. Container details and history screens
   - **Goal:** inspect details with per-container history and the full history log.

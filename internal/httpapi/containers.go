@@ -60,6 +60,7 @@ func (s *Server) handleContainers(w http.ResponseWriter, r *http.Request) {
 	}
 	for i := range containers {
 		policy.Apply(&containers[i], policies)
+		containers[i].Check.Status = model.UpdateUnknown
 		if check, ok := checks[containers[i].Name]; ok {
 			containers[i].Check = check
 		}
@@ -103,6 +104,7 @@ func (s *Server) handleContainer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	policy.Apply(&container, policies)
+	container.Check.Status = model.UpdateUnknown
 	if check, ok, err := s.cfg.Store.Check(name); err != nil {
 		s.internalError(w, "load check", err)
 		return

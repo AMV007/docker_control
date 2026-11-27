@@ -89,6 +89,9 @@ func TestContainersAPI(t *testing.T) {
 	if byName["web"].Labels[docker.LabelComposeProject] != "stack" {
 		t.Fatalf("labels = %v", byName["web"].Labels)
 	}
+	if db := byName["db"]; db.Check.Status != model.UpdateUnknown {
+		t.Fatalf("unchecked container status = %q", db.Check.Status)
+	}
 
 	rec = api.request(t, http.MethodGet, "/api/containers/web", nil, withCookie(cookie))
 	if rec.Code != http.StatusOK {

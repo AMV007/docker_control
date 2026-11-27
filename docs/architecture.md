@@ -189,7 +189,7 @@ All endpoints except `session`, `setup`, `login` and `health` require auth. Muta
 Run starts return 202, 409 when a run is active, 404 for an unknown container/run, and 400 for a missing/invalid target. `GET /api/events` streams the active run and sends a heartbeat; clients reconnect after drops and reload state from the run snapshot.
 
 - `GET /api/overview` returns version/demo/timezone/uptime/data paths, Docker connectivity and version, counts (total/enabled/updates available/problems), scheduler state, last run summary, and in-memory notification channel status. It stays 200 with `docker.connected=false` plus an error when Docker is down.
-- `GET /api/containers` merges Docker inventory with stored policies, checks and latest history time. Responses use `{"containers":[...]}`; detail uses `{"container":...,"history":[...]}`.
+- `GET /api/containers` merges Docker inventory with stored policies, checks and latest history time. Responses use `{"containers":[...]}`; detail uses `{"container":...,"history":[...]}`. Containers without a stored check are explicitly returned with `check.status=unknown` rather than an empty status, so the UI always has a valid badge state.
 - `PATCH /api/containers/{name}` accepts `{"autoUpdate":bool}`. Unsafe containers return 409; the stored policy source is `ui`.
 - `PUT /api/settings` validates the full settings document; blank or `"********"` secrets keep the stored value. Field errors are returned as `fields`. GET/PUT always return masked secrets.
 - `POST /api/registries/test` accepts `{image, host?, username?, password?}`, uses saved credentials when request credentials are absent, and returns `{ok,status,remoteDigest?,error?}`. An explicit image is required because a credential alone has no repository.
@@ -223,14 +223,16 @@ All writes happen in bbolt transactions. The database file is created with 0600;
 ## Frontend
 
 - React 19 + TypeScript + Vite, React Router, a typed fetch client, and plain CSS with design tokens (light/dark/system).
-- `web/src/app` holds providers, route guards, the shell and navigation; `web/src/components` the shared controls; `web/src/screens` the routed screens; `web/src/api` the client and response types.
+- `web/src/app` holds providers, route guards, the shell and navigation; `web/src/components` the shared controls; `web/src/components/containers` the dashboard pieces; `web/src/hooks` dashboard data and SSE state; `web/src/lib` formatting/status helpers; `web/src/screens` the routed screens; `web/src/api` the client and response types.
 - `AuthProvider` bootstraps `/api/session`, owns setup/login/logout and gates routes. `LoginGate` honors a safe allowlisted `next` path after login; the login form shows the server rate-limit countdown.
 - `api/client.ts` sends JSON, adds `X-DockUp-Request: 1` to mutations, includes the session cookie, and maps status/code/fields/`Retry-After` into `ApiError`.
 - Theme is persisted in `localStorage`, applied by a small preflight script before React renders, and follows OS changes through `useSyncExternalStore`. The UI uses `data-theme` tokens and supports 360 px.
-- The app shell provides a skip link, primary navigation, demo banner, theme toggle and account menu. History and Settings are routed placeholders until steps 13–14; Containers is the foundation for step 12.
-- Accessibility baseline: labeled fields, visible focus, dialog focus trap/Escape handling, non-color status text and reduced-motion support.
-- Server state is the source of truth; screens fetch through the API client and never derive update status locally. SSE drives live run progress; on reconnect the run snapshot is fetched.
-- No global state library; auth/session, theme and toasts live in small contexts.
+- The app shell provides a skip link, primary navigation, demo banner, theme toggle and account menu. History and Settings are routed placeholders until steps 13–14.
+- The Containers dashboard loads `/api/overview` and `/api/containers` together, then keeps one container array for summary counts, search and filters. Policy changes are optimistic with rollback and a toast; row actions open a confirmation that explains restart/manual-pull behavior. The table groups by compose project and becomes per-container cards at mobile widths.
+- `useRunStream` owns the single EventSource connection, takes the active snapshot on subscribe, fetches the known run after reconnect, and invokes start/finish callbacks. A finished run reloads the dashboard; the progress drawer stays non-modal and only enables Close after completion.
+- Accessibility baseline: labeled fields, visible focus, dialog focus trap/Escape handling, non-color status text, mobile table headers kept in the accessibility tree, and reduced-motion support.
+- Server state is the source of truth; screens fetch through the API client. Only the short-lived per-row checking/updating badge and optimistic policy toggle are local until the next refresh. SSE drives live run progress; on reconnect the run snapshot is fetched.
+- No global state library; auth/session, theme and toasts live in small contexts, while dashboard/run state is local to the Containers screen.
 
 ## Packaging (SPK)
 

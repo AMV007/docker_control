@@ -2,8 +2,10 @@ import type { ReactNode } from 'react'
 
 import { cx } from '../lib/classNames'
 
+export type BadgeTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger'
+
 interface BadgeProps {
-  tone?: 'neutral' | 'info' | 'success' | 'warning' | 'danger'
+  tone?: BadgeTone
   dot?: boolean
   children: ReactNode
 }

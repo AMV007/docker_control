@@ -1,4 +1,12 @@
-import type { ApiErrorBody, FieldErrors, Session } from './types'
+import type {
+  ApiErrorBody,
+  ContainersResponse,
+  FieldErrors,
+  Overview,
+  PolicyResponse,
+  RunSnapshot,
+  Session,
+} from './types'
 
 const API_ROOT = '/api'
 
@@ -8,7 +16,13 @@ export class ApiError extends Error {
   fields?: FieldErrors
   retryAfter?: number
 
-  constructor(message: string, status: number, code?: string, fields?: FieldErrors, retryAfter?: number) {
+  constructor(
+    message: string,
+    status: number,
+    code?: string,
+    fields?: FieldErrors,
+    retryAfter?: number,
+  ) {
     super(message)
     this.name = 'ApiError'
     this.status = status
@@ -89,4 +103,18 @@ export const api = {
       body: { password },
     }),
   logout: () => request<void>('/logout', { method: 'POST' }),
+  overview: () => request<Overview>('/overview'),
+  containers: () => request<ContainersResponse>('/containers'),
+  patchPolicy: (name: string, autoUpdate: boolean) =>
+    request<PolicyResponse>(`/containers/${encodeURIComponent(name)}`, {
+      method: 'PATCH',
+      body: { autoUpdate },
+    }),
+  checkContainer: (name: string) =>
+    request<RunSnapshot>(`/containers/${encodeURIComponent(name)}/check`, { method: 'POST' }),
+  updateContainer: (name: string) =>
+    request<RunSnapshot>(`/containers/${encodeURIComponent(name)}/update`, { method: 'POST' }),
+  checkAll: () => request<RunSnapshot>('/check', { method: 'POST' }),
+  runNow: () => request<RunSnapshot>('/run-now', { method: 'POST' }),
+  run: (id: string) => request<RunSnapshot>(`/runs/${encodeURIComponent(id)}`),
 }
