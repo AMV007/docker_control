@@ -2,7 +2,7 @@
 
 ## Current state
 
-Step 1 is done: repository builds, tests and lints; `build/dockup` serves the embedded placeholder UI and `/api/health`. Step 2 (domain models and store) is next. Tests: 1 Go, 1 Vitest.
+Step 2 is done: domain models, settings validation/masking, bbolt persistence with policies, check cache, metadata and history retention. Step 3 (Docker engine adapter and fake engine) is next. Tests: 1 webui + model + store Go suites, 1 Vitest.
 
 ## Implementation plan
 
@@ -12,7 +12,7 @@ Step 1 is done: repository builds, tests and lints; `build/dockup` serves the em
   - **Files:** `Makefile`, `go.mod`, `cmd/dockup/main.go`, `internal/version/`, `web/` (Vite + React + TS), ESLint/Prettier/Vitest/Playwright configs, `.gitignore`, `.editorconfig`.
   - **Done:** `make tools` verifies or installs a local Go toolchain; `make build` produces `build/dockup` serving the placeholder UI; `make test` runs at least one Go and one Vitest test; `make lint` (go vet, gofmt check, ESLint, tsc) passes.
 
-- [ ] 2. Domain models and persistent store
+- [x] 2. Domain models and persistent store
   - **Goal:** typed domain and settings with defaults/validation, bbolt persistence with history retention.
   - **Requirements:** FR-3.4.5, FR-3.6.1 (schema), FR-3.7.4 (persistence), FR-3.8.3.
   - **Files:** `internal/model/`, `internal/store/`, unit tests.
@@ -128,5 +128,6 @@ Step 1 is done: repository builds, tests and lints; `build/dockup` serves the em
 
 ## Journal
 
+- 2026-11-27: Step 2 complete — models, settings validation/masking/secret merge, bbolt store, history pagination and retention; tests green.
 - 2026-11-27: Step 1 complete — Go 1.27.4 installed locally, Vite/React skeleton embedded into the binary, build/test/lint green.
 - 2026-11-27: Requirements clarified with the user; docs, architecture, screens and 18-step plan created.
