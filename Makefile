@@ -8,6 +8,7 @@ E2E_BROWSERS_PATH ?= $(HOME)/.cache/ms-playwright
 CGO_ENABLED ?= 0
 LDFLAGS := -s -w -X github.com/maxim/dockup/internal/version.Version=$(VERSION)
 SPK_ARCHS ?= x86_64 aarch64
+SPK_UNIVERSAL ?= 1
 DOCKER_GROUP ?= root
 export DOCKER_GROUP
 
@@ -55,19 +56,26 @@ e2e: build
 spk: web-build
 	@mkdir -p build
 	@set -e; \
+	have_x86_64=0; have_aarch64=0; \
 	for arch in $(SPK_ARCHS); do \
 		case "$$arch" in \
 			x86_64) \
 				bin="build/dockup-x86_64"; \
-				CGO_ENABLED=0 GOOS=linux GOARCH=amd64 $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o "$$bin" ./cmd/dockup ;; \
+				CGO_ENABLED=0 GOOS=linux GOARCH=amd64 $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o "$$bin" ./cmd/dockup; \
+				have_x86_64=1 ;; \
 			aarch64) \
 				bin="build/dockup-aarch64"; \
-				CGO_ENABLED=0 GOOS=linux GOARCH=arm64 $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o "$$bin" ./cmd/dockup ;; \
+				CGO_ENABLED=0 GOOS=linux GOARCH=arm64 $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o "$$bin" ./cmd/dockup; \
+				have_aarch64=1 ;; \
 			*) echo "Unsupported SPK architecture: $$arch" >&2; exit 1 ;; \
 		esac; \
 		DOCKER_GROUP="$(DOCKER_GROUP)" packaging/build-spk.sh "$$arch" "$$bin"; \
 		DOCKER_GROUP="$(DOCKER_GROUP)" packaging/validate-spk.sh "$$arch"; \
-	done
+	done; \
+	if [ "$(SPK_UNIVERSAL)" = "1" ] && [ "$$have_x86_64" = "1" ] && [ "$$have_aarch64" = "1" ]; then \
+		DOCKER_GROUP="$(DOCKER_GROUP)" packaging/build-spk.sh universal build/dockup-x86_64 build/dockup-aarch64; \
+		DOCKER_GROUP="$(DOCKER_GROUP)" packaging/validate-spk.sh universal; \
+	fi
 
 validate-spk: spk
 

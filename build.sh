@@ -13,16 +13,21 @@ Build DockUp SPK packages locally.
 Architectures:
   x86_64       Intel/AMD 64-bit
   aarch64      64-bit ARM (Synology armv8)
-  all          both architectures (default)
+  all          both architectures plus the universal package (default)
 
 Options:
   -c, --clean  remove previous build output before building
   -h, --help   show this help
 
+Environment:
+  SPK_UNIVERSAL=0  build only the separate architecture packages
+  DOCKER_GROUP     socket group, default root (use docker when present)
+
 Examples:
   ./build.sh
   ./build.sh x86_64
   ./build.sh --clean aarch64
+  SPK_UNIVERSAL=0 ./build.sh
 EOF
 }
 
@@ -89,13 +94,22 @@ if [ "$clean" -eq 1 ]; then
   make clean
 fi
 
+universal="${SPK_UNIVERSAL:-1}"
+spk_rev="$(cat packaging/SPK_REV)"
 echo "Building SPK: ${archs[*]}"
-make spk SPK_ARCHS="${archs[*]}"
+make spk SPK_ARCHS="${archs[*]}" SPK_UNIVERSAL="$universal"
+
+packages=()
+for arch in "${archs[@]}"; do
+  packages+=("build/dist/dockup-$(cat VERSION)-$spk_rev-$arch.spk")
+done
+if [ "$universal" = "1" ] && [ "${#archs[@]}" -eq 2 ]; then
+  packages+=("build/dist/dockup-$(cat VERSION)-$spk_rev-universal.spk")
+fi
 
 echo
 echo "Built packages:"
-for arch in "${archs[@]}"; do
-  package="build/dist/dockup-$(cat VERSION)-$arch.spk"
+for package in "${packages[@]}"; do
   if [ ! -f "$package" ]; then
     echo "Expected package was not created: $package" >&2
     exit 1

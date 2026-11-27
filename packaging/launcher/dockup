@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+
+DIR="$(CDPATH= cd -- "$(dirname "$0")" && pwd)"
+
+case "$(uname -m)" in
+  x86_64|amd64) exec "$DIR/dockup-x86_64" "$@" ;;
+  aarch64|arm64) exec "$DIR/dockup-aarch64" "$@" ;;
+  *) echo "DockUp does not support this CPU architecture: $(uname -m)" >&2; exit 1 ;;
+esac

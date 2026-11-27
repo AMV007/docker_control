@@ -3,23 +3,28 @@ set -eu
 
 ROOT="$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)"
 VERSION="$(cat "$ROOT/VERSION")"
-SPK_REV=1
+SPK_REV="$(cat "$ROOT/packaging/SPK_REV")"
 SPK_VERSION="$VERSION-$SPK_REV"
 DOCKER_GROUP="${DOCKER_GROUP:-root}"
 ARCH="${1:-x86_64}"
+X86_64_PLATFORMS="apollolake avoton braswell broadwell broadwellnk broadwellnkv2 broadwellntbap bromolow denverton epyc7002 epyc7003 epyc7003ntb geminilake geminilakenk grantley icelaked kvmx64 purley r1000 r1000nk v1000 v1000nk"
+AARCH64_PLATFORMS="rtd1296 rtd1619b armada37xx"
 case "$ARCH" in
   x86_64)
-    INFO_ARCH="apollolake avoton braswell broadwell broadwellnk broadwellnkv2 broadwellntbap bromolow denverton epyc7002 epyc7003 epyc7003ntb geminilake geminilakenk grantley icelaked kvmx64 purley r1000 r1000nk v1000 v1000nk"
+    INFO_ARCH="$X86_64_PLATFORMS"
     ;;
   aarch64)
-    INFO_ARCH="rtd1296 rtd1619b armada37xx"
+    INFO_ARCH="$AARCH64_PLATFORMS"
+    ;;
+  universal)
+    INFO_ARCH="$X86_64_PLATFORMS $AARCH64_PLATFORMS"
     ;;
   *)
     echo "Unsupported SPK architecture: $ARCH" >&2
     exit 1
     ;;
 esac
-SPK="${2:-$ROOT/build/dist/dockup-$VERSION-$ARCH.spk}"
+SPK="${2:-$ROOT/build/dist/dockup-$SPK_VERSION-$ARCH.spk}"
 fail() {
   echo "SPK validation failed: $*" >&2
   exit 1
@@ -82,8 +87,27 @@ done
 mkdir -p "$TMP/target"
 tar -xzf "$TMP/package.tgz" -C "$TMP/target"
 [ -x "$TMP/target/dockup" ] || fail "package.tgz must contain an executable dockup"
-[ "$(binary_arch "$TMP/target/dockup")" = "$ARCH" ] || fail "binary architecture does not match $ARCH"
-LC_ALL=C grep -aFq -- "$VERSION" "$TMP/target/dockup" || fail "binary version does not match VERSION"
+case "$ARCH" in
+  universal)
+    [ -x "$TMP/target/dockup-x86_64" ] || fail "universal package is missing dockup-x86_64"
+    [ -x "$TMP/target/dockup-aarch64" ] || fail "universal package is missing dockup-aarch64"
+    [ "$(binary_arch "$TMP/target/dockup-x86_64")" = "x86_64" ] || fail "dockup-x86_64 has the wrong architecture"
+    [ "$(binary_arch "$TMP/target/dockup-aarch64")" = "aarch64" ] || fail "dockup-aarch64 has the wrong architecture"
+    sh -n "$TMP/target/dockup" || fail "universal launcher has a syntax error"
+    grep -q 'uname -m' "$TMP/target/dockup" || fail "universal launcher must detect the CPU"
+    grep -q 'dockup-x86_64' "$TMP/target/dockup" || fail "universal launcher must select x86_64"
+    grep -q 'dockup-aarch64' "$TMP/target/dockup" || fail "universal launcher must select aarch64"
+    LC_ALL=C grep -aFq -- "$VERSION" "$TMP/target/dockup-x86_64" || fail "x86_64 binary version does not match VERSION"
+    LC_ALL=C grep -aFq -- "$VERSION" "$TMP/target/dockup-aarch64" || fail "aarch64 binary version does not match VERSION"
+    if grep -q -- '--fake-engine' "$TMP/target/dockup"; then
+      fail "universal launcher must not enable the fake engine"
+    fi
+    ;;
+  *)
+    [ "$(binary_arch "$TMP/target/dockup")" = "$ARCH" ] || fail "binary architecture does not match $ARCH"
+    LC_ALL=C grep -aFq -- "$VERSION" "$TMP/target/dockup" || fail "binary version does not match VERSION"
+    ;;
+esac
 [ -f "$TMP/target/ui/config" ] || fail "package.tgz is missing ui/config"
 [ -f "$TMP/target/port_conf/dockup.sc" ] || fail "package.tgz is missing port_conf/dockup.sc"
 for size in 16 24 32 48 64 72 256; do

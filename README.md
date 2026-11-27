@@ -39,7 +39,7 @@ scripts/            real-Docker E2E helper
 Prerequisites: Linux, Node.js 20+, Go 1.26+. Docker is optional (needed only for the real-Docker E2E script).
 
 ```sh
-./build.sh             # build both SPK packages (installs Go/UI deps as needed)
+./build.sh             # build both SPK packages plus the universal one (installs Go/UI deps as needed)
 ./build.sh x86_64      # build one SPK
 make tools             # checks/installs local Go toolchain if needed (see Makefile)
 make dev-api           # backend on :8099 with --fake-engine
@@ -48,7 +48,7 @@ make test              # Go + Vitest + frontend type checks
 make lint              # go vet, gofmt check, ESLint, tsc
 make build             # static binary + embedded UI in build/
 make e2e               # Playwright against the seeded fake engine
-make spk               # build/dist/dockup-<version>-{x86_64,aarch64}.spk
+make spk               # build/dist/dockup-<version>-<rev>-{x86_64,aarch64,universal}.spk
 make validate-spk      # rebuild and validate all SPK variants
 ```
 
@@ -74,16 +74,17 @@ Prerequisite: DSM 7.2 with Docker or Container Manager installed and its socket 
 
 | NAS CPU | Package | Synology `INFO.arch` platforms |
 | --- | --- | --- |
-| Intel/AMD 64-bit | `dockup-<version>-x86_64.spk` | `apollolake`, `geminilake`, `r1000`, `v1000`, `kvmx64`, ... |
-| 64-bit ARM (Synology `armv8`) | `dockup-<version>-aarch64.spk` | `rtd1296`, `rtd1619b`, `armada37xx` |
+| Intel/AMD 64-bit | `dockup-<version>-<rev>-x86_64.spk` | `apollolake`, `geminilake`, `r1000`, `v1000`, `kvmx64`, ... |
+| 64-bit ARM (Synology `armv8`) | `dockup-<version>-<rev>-aarch64.spk` | `rtd1296`, `rtd1619b`, `armada37xx` |
+| Either, if unsure | `dockup-<version>-<rev>-universal.spk` | union of both lists |
 
-`make spk` builds both variants in `build/dist/`. The `INFO.arch` field lists the matching DSM 7.2 platform codes, not just a single CPU name; `make validate-spk` checks the list and the ELF architecture. `INFO.version` carries the Synology revision (`0.1.0-1`), and the outer `.spk` is an uncompressed tar; only the inner `package.tgz` is gzip-compressed. If Package Center reports **Invalid file format**, first confirm that the package matches the NAS CPU architecture (x86_64 vs armv8).
+`make spk` builds the two architecture packages plus a universal package in `build/dist/` by default; `SPK_UNIVERSAL=0 make spk` disables the universal one. The universal package contains both static binaries and a launcher that selects by `uname -m`; it is a manual-install convenience, not the format used for SynoCommunity publication. The `INFO.arch` field lists DSM 7.2 platform codes, not just a single CPU name; `make validate-spk` checks the lists and both ELF architectures. `INFO.version` carries the Synology revision (`0.1.0-1`), and the outer `.spk` is an uncompressed tar; only the inner `package.tgz` is gzip-compressed. If Package Center reports **Invalid file format**, first confirm that the package matches the NAS CPU architecture (x86_64 vs armv8). The local package must not contain `"run-as": "root"`; the fixed packages use `"run-as": "package"` for `sc-dockup`.
 
 ARMv7 is not supported: Synology Container Manager ships only x86_64 and armv8 packages, and the older Docker package is x86_64-only. A 32-bit ARM package would install but could not talk to Docker.
 
 ### A. Manual SPK install (without SynoCommunity)
 
-1. Build the package on a Linux x86_64 machine with `./build.sh` (or `make spk`), or copy the matching `.spk` from `build/dist/`.
+1. Build the packages on a Linux x86_64 machine with `./build.sh` (or `make spk`), or copy the matching `.spk` from `build/dist/`. If you are unsure about the NAS CPU, use the universal package.
 2. In DSM, open **Package Center → Manual Install**, select the `.spk`, and accept the third-party/unsigned-package warning. DSM 7 always shows a warning for packages that are not signed by Synology. If an older DSM still exposes a trust-level setting, allow packages from any publisher; DSM 7 normally does not require this.
 3. Open **DockUp** from the DSM main menu (or `http://<nas>:8099`).
 4. Read the one-time token from `/var/packages/dockup/var/setup.token` in an SSH session with root access, enter it with the new admin password, and create the password. The file is owner-only (0600), so File Station cannot read it. The token file is deleted after setup.
