@@ -4,6 +4,8 @@ set -eu
 ROOT="$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 VERSION="$(cat VERSION)"
+SPK_REV=1
+SPK_VERSION="$VERSION-$SPK_REV"
 ARCH="${1:-x86_64}"
 BIN="${2:-$ROOT/build/dockup-$ARCH}"
 case "$ARCH" in
@@ -39,7 +41,9 @@ find "$TARGET_DIR" -type d -exec chmod 0755 {} +
 find "$TARGET_DIR" -type f -exec chmod 0644 {} +
 chmod 0755 "$TARGET_DIR/dockup"
 
-sed "s/^arch=\"[^\"]*\"$/arch=\"$INFO_ARCH\"/" "$ROOT/packaging/INFO" >"$ROOT_DIR/INFO"
+sed -e "s/^version=\"[^\"]*\"$/version=\"$SPK_VERSION\"/" \
+    -e "s/^arch=\"[^\"]*\"$/arch=\"$INFO_ARCH\"/" \
+    "$ROOT/packaging/INFO" >"$ROOT_DIR/INFO"
 chmod 0644 "$ROOT_DIR/INFO"
 install -m 0644 "$ROOT/packaging/PACKAGE_ICON.PNG" "$ROOT_DIR/PACKAGE_ICON.PNG"
 install -m 0644 "$ROOT/packaging/PACKAGE_ICON_256.PNG" "$ROOT_DIR/PACKAGE_ICON_256.PNG"
@@ -52,5 +56,5 @@ find "$ROOT_DIR/scripts" -type f -exec chmod 0755 {} +
 tar --owner=0 --group=0 --numeric-owner -czf "$STAGE/package.tgz" -C "$TARGET_DIR" .
 install -m 0644 "$STAGE/package.tgz" "$ROOT_DIR/package.tgz"
 
-tar --owner=0 --group=0 --numeric-owner -czf "$OUT" -C "$ROOT_DIR" INFO package.tgz PACKAGE_ICON.PNG PACKAGE_ICON_256.PNG conf scripts
+tar --owner=0 --group=0 --numeric-owner -cf "$OUT" -C "$ROOT_DIR" INFO package.tgz PACKAGE_ICON.PNG PACKAGE_ICON_256.PNG conf scripts
 echo "Built $OUT"

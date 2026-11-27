@@ -77,7 +77,7 @@ Prerequisite: DSM 7.2 with Docker or Container Manager installed and its socket 
 | Intel/AMD 64-bit | `dockup-<version>-x86_64.spk` | `apollolake`, `geminilake`, `r1000`, `v1000`, `kvmx64`, ... |
 | 64-bit ARM (Synology `armv8`) | `dockup-<version>-aarch64.spk` | `rtd1296`, `rtd1619b`, `armada37xx` |
 
-`make spk` builds both variants in `build/dist/`. The `INFO.arch` field lists the matching DSM 7.2 platform codes, not just a single CPU name; `make validate-spk` checks the list and the ELF architecture.
+`make spk` builds both variants in `build/dist/`. The `INFO.arch` field lists the matching DSM 7.2 platform codes, not just a single CPU name; `make validate-spk` checks the list and the ELF architecture. `INFO.version` carries the Synology revision (`0.1.0-1`), and the outer `.spk` is an uncompressed tar; only the inner `package.tgz` is gzip-compressed. If Package Center reports **Invalid file format**, first confirm that the package matches the NAS CPU architecture (x86_64 vs armv8).
 
 ARMv7 is not supported: Synology Container Manager ships only x86_64 and armv8 packages, and the older Docker package is x86_64-only. A 32-bit ARM package would install but could not talk to Docker.
 

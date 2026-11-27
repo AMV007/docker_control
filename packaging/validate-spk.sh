@@ -3,6 +3,8 @@ set -eu
 
 ROOT="$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)"
 VERSION="$(cat "$ROOT/VERSION")"
+SPK_REV=1
+SPK_VERSION="$VERSION-$SPK_REV"
 ARCH="${1:-x86_64}"
 case "$ARCH" in
   x86_64)
@@ -26,7 +28,8 @@ fail() {
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT INT TERM
 
-tar -xzf "$SPK" -C "$TMP"
+[ "$(od -An -tx1 -N2 "$SPK" | tr -d ' \n')" != "1f8b" ] || fail "SPK must be an uncompressed tar archive"
+tar -xf "$SPK" -C "$TMP"
 for path in INFO PACKAGE_ICON.PNG PACKAGE_ICON_256.PNG package.tgz conf/privilege conf/resource scripts/start-stop-status scripts/preinst scripts/postinst scripts/preuninst scripts/postuninst scripts/preupgrade scripts/postupgrade; do
   [ -e "$TMP/$path" ] || fail "missing $path"
 done
@@ -37,7 +40,7 @@ value() {
 
 [ "$(value package)" = "dockup" ] || fail "INFO package must be dockup"
 [ "$(value arch)" = "$INFO_ARCH" ] || fail "INFO arch must be $INFO_ARCH"
-[ "$(value version)" = "$VERSION" ] || fail "INFO version must match VERSION ($VERSION)"
+[ "$(value version)" = "$SPK_VERSION" ] || fail "INFO version must match VERSION with revision ($SPK_VERSION)"
 [ "$(value adminport)" = "8099" ] || fail "INFO adminport must be 8099"
 [ "$(value dsmuidir)" = "ui" ] || fail "INFO dsmuidir must be ui"
 [ -n "$(value dsmappname)" ] || fail "INFO dsmappname is required"
@@ -89,7 +92,7 @@ grep -Fq "$(value dsmappname)" "$TMP/target/ui/config" || fail "dsmappname must 
 grep -q 'dst.ports="8099/tcp"' "$TMP/target/port_conf/dockup.sc" || fail "port config must declare 8099/tcp"
 
 echo "Validated $SPK"
-echo "  version: $VERSION"
+echo "  version: $SPK_VERSION"
 echo "  arch:    $ARCH"
 echo "  platforms: $INFO_ARCH"
 echo "  DSM:     $(value os_min_ver)"
