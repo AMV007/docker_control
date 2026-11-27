@@ -82,3 +82,12 @@
 - Go toolchain is user-local; `PATH` must include it for every build shell, or use the Makefile (it falls back to `$HOME/.local/go/bin/go`).
 - `web/go.mod` is a deliberate nested module: without it, `go test ./...` walks `web/node_modules` and finds stray Go packages from npm dependencies.
 - Presentation/build tools (icons) must be generated with Go/Python stdlib, not ImageMagick (not installed).
+
+### Frontend
+- React hooks lint (react-hooks 7) rejects synchronous setState inside effects. Initial session loading uses async fetch callbacks; OS theme state is derived with `useSyncExternalStore`, not copied into an effect.
+- The theme preflight script in `web/index.html` must stay in sync with `ThemeProvider`; both use the `dockup.theme` key and `data-theme` attribute.
+- `AuthProvider` sets the session after setup/login; `LoginGate` must honor the allowlisted `next` query when the session flips, or it will redirect to Containers before the form's navigate runs.
+- `api/client.ts` is the only place that adds `X-DockUp-Request`; do not call `fetch` directly from screens.
+- BrowserRouter relies on the Go SPA fallback for direct `/setup`, `/login`, `/containers`, `/history` and `/settings` loads.
+- The account name is hidden at mobile widths; keep an explicit `aria-label` on the account trigger so its accessible name survives.
+- Playwright artifacts under `.playwright-mcp/` are local only and must stay untracked.

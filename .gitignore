@@ -4,6 +4,7 @@ dist/
 coverage/
 playwright-report/
 test-results/
+.playwright-mcp/
 
 # Generated frontend build embedded into the Go binary
 internal/webui/dist/

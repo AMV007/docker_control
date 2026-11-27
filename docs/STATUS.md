@@ -2,7 +2,7 @@
 
 ## Current state
 
-Step 10 is done: serialized check/update/check-update runs, live snapshots over SSE, HTTP start/status endpoints, and scheduler wiring. Step 11 (frontend foundation and auth screens) is next. Tests: model, store, docker, fake, updater, registry, scheduler, notify, auth, run, httpapi, webui Go suites, 1 Vitest.
+Step 11 is done: responsive app shell, route guards, session bootstrap, setup/login/logout, persisted light/dark/system themes, typed API client and tested base components. Step 12 (containers screen) is next. Tests: model, store, docker, fake, updater, registry, scheduler, notify, auth, run, httpapi, webui Go suites, 20 Vitest.
 
 ## Implementation plan
 
@@ -66,7 +66,7 @@ Step 10 is done: serialized check/update/check-update runs, live snapshots over 
   - **Files:** `internal/run/`, `internal/httpapi/runs.go`, SSE handler, tests.
   - **Done:** one run at a time (409 otherwise); run IDs; check/update/update-all/run-now wired to the pipeline; snapshot endpoint; SSE emits progress and survives reconnect; tests green.
 
-- [ ] 11. Frontend foundation and auth screens
+- [x] 11. Frontend foundation and auth screens
   - **Goal:** app shell, design tokens/themes, routing, API client and Setup/Login flows.
   - **Requirements:** FR-3.7.1, FR-3.7.2, FR-3.7.5 (theme base), NFR-7 (base).
   - **Files:** `web/src/app`, `components`, `api`, `screens/Setup.tsx`, `screens/Login.tsx`, tests.
@@ -128,6 +128,7 @@ Step 10 is done: serialized check/update/check-update runs, live snapshots over 
 
 ## Journal
 
+- 2026-11-27: Step 11 complete — React Router shell with guarded routes, session bootstrap, setup/login/logout, safe post-login redirects, rate-limit countdown, persisted light/dark/system themes with OS tracking, typed fetch client with CSRF handling, accessible base components; 20 Vitest tests green.
 - 2026-11-27: Step 10 complete — one serialized run at a time, run IDs and 20-run retention, check/update/update-all/run-now endpoints, per-container steps and summaries, SSE snapshots with heartbeat, post-update check refresh, installed/failed/check-error notifications, graceful shutdown with detached rollback; scheduler and HTTP SSE tests green.
 - 2026-11-27: Step 9 complete — overview counts and Docker status, authenticated container list/detail and UI/label policy resolution, masked settings with blank-secret preservation, paginated history, notifier test buttons and registry credential probe; fake-engine API tests green.
 

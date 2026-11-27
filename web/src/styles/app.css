@@ -1,0 +1,364 @@
+.du-app {
+  min-height: 100vh;
+}
+
+.du-demo {
+  padding: 7px 20px;
+  color: var(--warning);
+  background: var(--warning-soft);
+  border-bottom: 1px solid color-mix(in srgb, var(--warning) 24%, transparent);
+  font-size: 0.8rem;
+  font-weight: 650;
+  text-align: center;
+}
+
+.du-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  min-height: 66px;
+  align-items: center;
+  gap: 16px;
+  padding: 10px clamp(16px, 3vw, 34px);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  border-bottom: 1px solid var(--border);
+  backdrop-filter: blur(14px);
+}
+
+.du-topbar__brand {
+  text-decoration: none;
+}
+
+.du-nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 10px;
+}
+
+.du-nav__link {
+  padding: 8px 11px;
+  color: var(--muted);
+  border-radius: var(--radius-sm);
+  font-size: 0.88rem;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.du-nav__link:hover {
+  color: var(--text);
+  background: var(--surface-muted);
+}
+
+.du-nav__link--active {
+  color: var(--brand);
+  background: var(--brand-soft);
+}
+
+.du-topbar__actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.du-main {
+  width: min(1240px, 100%);
+  margin: 0 auto;
+  padding: clamp(22px, 4vw, 44px) clamp(16px, 3vw, 34px) 60px;
+}
+
+.du-main:focus {
+  outline: none;
+}
+
+.du-page__header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 26px;
+}
+
+.du-page__title {
+  margin: 0;
+  font-size: clamp(1.9rem, 3.4vw, 2.6rem);
+}
+
+.du-page__subtitle {
+  max-width: 62ch;
+  margin: 8px 0 0;
+  color: var(--muted);
+}
+
+.du-empty {
+  padding: clamp(32px, 6vw, 64px);
+  background: var(--surface);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-lg);
+  text-align: center;
+}
+
+.du-empty__icon {
+  display: grid;
+  width: 64px;
+  height: 64px;
+  margin: 0 auto 18px;
+  place-items: center;
+  color: var(--brand);
+  background: var(--brand-soft);
+  border-radius: 18px;
+}
+
+.du-empty__icon svg {
+  width: 38px;
+  height: 38px;
+}
+
+.du-empty h2 {
+  margin-bottom: 8px;
+  font-size: 1.15rem;
+}
+
+.du-empty p {
+  max-width: 54ch;
+  margin: 0 auto;
+  color: var(--muted);
+  font-size: 0.94rem;
+}
+
+.du-auth {
+  display: flex;
+  min-height: 100vh;
+  flex-direction: column;
+  padding: 20px clamp(16px, 4vw, 40px);
+}
+
+.du-auth__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.du-auth__header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.du-auth__main {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  padding: 32px 0;
+}
+
+.du-auth__card {
+  width: min(450px, 100%);
+  padding: clamp(28px, 5vw, 42px);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-lg);
+}
+
+.du-auth__mark {
+  display: grid;
+  width: 58px;
+  height: 58px;
+  margin-bottom: 20px;
+  place-items: center;
+  color: var(--brand);
+  background: var(--brand-soft);
+  border-radius: 16px;
+}
+
+.du-auth__mark svg {
+  width: 36px;
+  height: 36px;
+}
+
+.du-auth__title {
+  margin: 0;
+  font-size: clamp(1.7rem, 4vw, 2.1rem);
+}
+
+.du-auth__subtitle {
+  margin: 10px 0 24px;
+  color: var(--muted);
+  font-size: 0.94rem;
+  line-height: 1.55;
+}
+
+.du-auth__footer {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  color: var(--faint);
+  font-size: 0.78rem;
+}
+
+.du-form {
+  display: grid;
+  gap: 16px;
+}
+
+.du-form__submit {
+  width: 100%;
+  margin-top: 2px;
+}
+
+.du-form__error {
+  margin: 0;
+  padding: 10px 12px;
+  color: var(--danger);
+  background: var(--danger-soft);
+  border: 1px solid color-mix(in srgb, var(--danger) 22%, transparent);
+  border-radius: var(--radius-sm);
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.du-form__note {
+  margin: 2px 0 0;
+  color: var(--faint);
+  font-size: 0.78rem;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.du-status {
+  display: flex;
+  min-height: 100vh;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 28px;
+  padding: 24px;
+}
+
+.du-status__card {
+  width: min(430px, 100%);
+  padding: 36px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+  text-align: center;
+}
+
+.du-status__spinner {
+  width: 30px;
+  height: 30px;
+  margin-bottom: 16px;
+  color: var(--brand);
+}
+
+.du-status__icon {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  margin: 0 auto 16px;
+  place-items: center;
+  color: var(--danger);
+  background: var(--danger-soft);
+  border-radius: 50%;
+  font-size: 1.3rem;
+  font-weight: 800;
+}
+
+.du-status__title {
+  margin: 0 0 8px;
+  font-size: 1.3rem;
+}
+
+.du-status__message {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+.du-status__action {
+  margin-top: 20px;
+}
+
+@media (max-width: 760px) {
+  .du-topbar {
+    flex-wrap: wrap;
+    gap: 8px 12px;
+  }
+
+  .du-topbar__brand {
+    margin-right: auto;
+  }
+
+  .du-nav {
+    order: 3;
+    width: calc(100% + 12px);
+    margin: 0 -6px;
+    overflow-x: auto;
+  }
+
+  .du-nav__link {
+    flex: 1;
+    min-width: 92px;
+    text-align: center;
+  }
+
+  .du-theme-toggle__label,
+  .du-account__name {
+    display: none;
+  }
+
+  .du-theme-toggle {
+    padding: 0 8px;
+  }
+
+  .du-account__trigger {
+    padding-right: 4px;
+  }
+}
+
+@media (max-width: 520px) {
+  .du-auth {
+    padding: 14px;
+  }
+
+  .du-auth__card {
+    padding: 26px 20px;
+    border-radius: var(--radius-lg);
+  }
+
+  .du-auth__footer {
+    flex-wrap: wrap;
+  }
+
+  .du-page__header {
+    align-items: flex-start;
+    flex-direction: column;
+    margin-bottom: 18px;
+  }
+
+  .du-empty {
+    padding: 32px 20px;
+  }
+
+  .du-dialog-backdrop {
+    align-items: end;
+    padding: 0;
+  }
+
+  .du-dialog {
+    width: 100%;
+    max-height: 88vh;
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  }
+
+  .du-toasts {
+    right: 10px;
+    bottom: 10px;
+    width: calc(100vw - 20px);
+  }
+}

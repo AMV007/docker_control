@@ -222,11 +222,15 @@ All writes happen in bbolt transactions. The database file is created with 0600;
 
 ## Frontend
 
-- React 19 + TypeScript + Vite, React Router, TanStack Query for server state, plain CSS with design tokens (light/dark/system).
-- Components in `web/src/components`, screens in `web/src/screens`, API client in `web/src/api`, shared types in `web/src/types.ts`.
-- Server state is the source of truth; the UI never derives update status locally. Mutations invalidate queries and show toasts.
-- SSE drives live run progress; on reconnect the run snapshot is fetched.
-- No global state library; auth/session and theme live in small contexts.
+- React 19 + TypeScript + Vite, React Router, a typed fetch client, and plain CSS with design tokens (light/dark/system).
+- `web/src/app` holds providers, route guards, the shell and navigation; `web/src/components` the shared controls; `web/src/screens` the routed screens; `web/src/api` the client and response types.
+- `AuthProvider` bootstraps `/api/session`, owns setup/login/logout and gates routes. `LoginGate` honors a safe allowlisted `next` path after login; the login form shows the server rate-limit countdown.
+- `api/client.ts` sends JSON, adds `X-DockUp-Request: 1` to mutations, includes the session cookie, and maps status/code/fields/`Retry-After` into `ApiError`.
+- Theme is persisted in `localStorage`, applied by a small preflight script before React renders, and follows OS changes through `useSyncExternalStore`. The UI uses `data-theme` tokens and supports 360 px.
+- The app shell provides a skip link, primary navigation, demo banner, theme toggle and account menu. History and Settings are routed placeholders until steps 13–14; Containers is the foundation for step 12.
+- Accessibility baseline: labeled fields, visible focus, dialog focus trap/Escape handling, non-color status text and reduced-motion support.
+- Server state is the source of truth; screens fetch through the API client and never derive update status locally. SSE drives live run progress; on reconnect the run snapshot is fetched.
+- No global state library; auth/session, theme and toasts live in small contexts.
 
 ## Packaging (SPK)
 
@@ -252,13 +256,13 @@ packaging/
 
 - Go unit tests: planner (fixtures of inspect JSON with volumes/networks/ports), scheduler (table-driven clock cases incl. midnight windows), registry (in-memory registry from `go-containerregistry`), auth, store, notifiers (httptest), API handlers (fake engine).
 - Fake engine: scripted pull/create/start/health failures to exercise success, up-to-date, rollback, rollback failure, stopped container, unsafe container, compose labels.
-- Frontend: Vitest + Testing Library for components and validation; Playwright E2E against the backend with `--fake-engine` covering setup, login, list, toggle, check, update, rollback display, history, settings, theme and mobile viewport.
+- Frontend: Vitest + Testing Library for auth flows, theme, API/client errors and base components; Playwright E2E against the backend with `--fake-engine` covering setup, login, list, toggle, check, update, rollback display, history, settings, theme and mobile viewport.
 - SPK: `validate-spk.sh` checks archive layout, executable bits, INFO fields, version consistency and required UI assets; scripts pass `sh -n`.
 - Real-Docker E2E script (`scripts/e2e-docker.sh`) is provided for a machine with Docker: starts a local registry and two test containers, runs a check and an update, asserts the new image and preserved config. It is not runnable in this environment (no Docker).
 
 ## Where to make a change
 
-- Add a container field to the UI → `internal/docker` mapping → `internal/model` → `web/src/types.ts` → list/details components.
+- Add a container field to the UI → `internal/docker` mapping → `internal/model` → `web/src/api/types.ts` → list/details components.
 - Change update behavior → `internal/updater` (+ planner tests).
 - Add a notification channel → implement `notify.Notifier`, register in `internal/notify`, add settings + a test button.
 - Change schedule semantics → `internal/scheduler` pure functions and TZ FR-3.4.x.

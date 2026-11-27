@@ -18,7 +18,7 @@ DockUp shows every container from Container Manager — standalone and compose P
 ## Tech stack
 
 - Backend: Go (stdlib HTTP, `log/slog`), Docker SDK, `go-containerregistry`, bbolt.
-- Frontend: React 19, TypeScript, Vite, TanStack Query, plain CSS.
+- Frontend: React 19, TypeScript, Vite, React Router, plain CSS.
 - Packaging: Synology SPK (DSM 7.2, x86_64).
 
 ## Repository layout
@@ -34,7 +34,7 @@ scripts/            helper scripts (SPK validation, real-Docker E2E)
 
 ## Development
 
-Prerequisites: Linux, Node.js 20+, Go 1.22+. Docker is optional (needed only for the real-Docker E2E script).
+Prerequisites: Linux, Node.js 20+, Go 1.26+. Docker is optional (needed only for the real-Docker E2E script).
 
 ```sh
 make tools     # checks/installs local Go toolchain if needed (see Makefile)

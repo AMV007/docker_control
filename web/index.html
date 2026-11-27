@@ -4,7 +4,25 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
+    <meta name="description" content="DockUp keeps Synology Docker containers up to date with verified updates and automatic rollback." />
+    <meta name="theme-color" content="#f2f6fb" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0a111a" media="(prefers-color-scheme: dark)" />
     <title>DockUp</title>
+    <script>
+      ;(() => {
+        try {
+          const mode = localStorage.getItem('dockup.theme') || 'system'
+          const dark =
+            mode === 'dark' ||
+            (mode === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
+          document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+          document.documentElement.dataset.themeMode = mode
+          document.documentElement.style.colorScheme = dark ? 'dark' : 'light'
+        } catch {
+          document.documentElement.dataset.theme = 'light'
+        }
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>

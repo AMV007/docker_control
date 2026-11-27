@@ -1,0 +1,92 @@
+import type { ApiErrorBody, FieldErrors, Session } from './types'
+
+const API_ROOT = '/api'
+
+export class ApiError extends Error {
+  status: number
+  code?: string
+  fields?: FieldErrors
+  retryAfter?: number
+
+  constructor(message: string, status: number, code?: string, fields?: FieldErrors, retryAfter?: number) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+    this.code = code
+    this.fields = fields
+    this.retryAfter = retryAfter
+  }
+}
+
+interface RequestOptions extends Omit<RequestInit, 'body'> {
+  body?: unknown
+}
+
+async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const method = options.method ?? 'GET'
+  const headers = new Headers(options.headers)
+  headers.set('Accept', 'application/json')
+  if (options.body !== undefined) {
+    headers.set('Content-Type', 'application/json')
+  }
+  if (method !== 'GET' && method !== 'HEAD') {
+    headers.set('X-DockUp-Request', '1')
+  }
+
+  let response: Response
+  try {
+    response = await fetch(API_ROOT + path, {
+      ...options,
+      method,
+      headers,
+      credentials: 'same-origin',
+      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+    })
+  } catch {
+    throw new ApiError('Cannot reach DockUp. Check the service and try again.', 0, 'network_error')
+  }
+
+  if (response.status === 204) {
+    return undefined as T
+  }
+
+  const text = await response.text()
+  let data: unknown
+  if (text) {
+    try {
+      data = JSON.parse(text)
+    } catch {
+      data = undefined
+    }
+  }
+
+  if (!response.ok) {
+    const body = (data ?? {}) as ApiErrorBody
+    const retryAfterHeader = response.headers.get('Retry-After')
+    const retryAfter = retryAfterHeader ? Number.parseInt(retryAfterHeader, 10) : undefined
+    throw new ApiError(
+      body.error ?? `Request failed (${response.status})`,
+      response.status,
+      body.code,
+      body.fields,
+      Number.isFinite(retryAfter) ? retryAfter : undefined,
+    )
+  }
+
+  return data as T
+}
+
+export const api = {
+  session: () => request<Session>('/session'),
+  setup: (password: string) =>
+    request<Session>('/setup', {
+      method: 'POST',
+      body: { password },
+    }),
+  login: (password: string) =>
+    request<{ authenticated: boolean }>('/login', {
+      method: 'POST',
+      body: { password },
+    }),
+  logout: () => request<void>('/logout', { method: 'POST' }),
+}
