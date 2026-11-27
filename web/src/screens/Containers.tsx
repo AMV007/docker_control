@@ -89,7 +89,12 @@ function RefreshIcon() {
 
 function DashboardSkeleton() {
   return (
-    <div className="du-dashboard-skeleton" aria-label="Loading containers" aria-busy="true">
+    <div
+      className="du-dashboard-skeleton"
+      role="status"
+      aria-label="Loading containers"
+      aria-busy="true"
+    >
       <div className="du-toolbar">
         <span className="du-skeleton du-skeleton--search" />
         <span className="du-skeleton du-skeleton--tabs" />

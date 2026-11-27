@@ -370,6 +370,11 @@
   gap: 10px;
 }
 
+.du-dashboard-tools .du-badge {
+  max-width: 100%;
+  white-space: normal;
+}
+
 .du-dashboard-actions {
   display: flex;
   align-items: center;
@@ -454,7 +459,6 @@
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  white-space: nowrap;
 }
 
 .du-stat__value {
@@ -757,7 +761,7 @@
 .du-group-toggle input {
   width: 16px;
   height: 16px;
-  accent-color: var(--brand-strong);
+  accent-color: var(--control-accent);
 }
 
 .du-table-wrap {
@@ -1775,6 +1779,7 @@
 
 .du-settings-check {
   display: inline-flex;
+  min-height: 28px;
   align-items: center;
   gap: 7px;
   color: var(--muted);
@@ -1785,7 +1790,7 @@
 .du-settings-check input {
   width: 17px;
   height: 17px;
-  accent-color: var(--brand);
+  accent-color: var(--control-accent);
 }
 
 .du-settings-registries {
@@ -1924,32 +1929,24 @@
   }
 }
 
-@media (max-width: 760px) {
-  .du-dashboard-tools {
-    width: 100%;
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
+@media (min-width: 1024px) and (max-width: 1139px) {
+  .du-table:not(.du-history-table) th:nth-child(4),
+  .du-table:not(.du-history-table) td:nth-child(4) {
+    display: none;
   }
 
-  .du-toolbar {
-    gap: 8px;
+  .du-table-skeleton__row {
+    grid-template-columns: minmax(160px, 1.3fr) repeat(2, minmax(80px, 0.7fr)) 60px 160px;
   }
 
-  .du-search {
-    flex-basis: 100%;
+  .du-table-skeleton__row > :nth-child(4) {
+    display: none;
   }
+}
 
-  .du-filter-tabs {
-    max-width: 100%;
-    overflow-x: auto;
-  }
-
-  .du-group-toggle {
-    margin-left: auto;
-  }
-
+@media (max-width: 1023px) {
   .du-table-wrap {
+    position: relative;
     overflow: visible;
     background: transparent;
     border: 0;
@@ -1971,6 +1968,10 @@
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
+  }
+
+  .du-table th:nth-child(4) {
+    display: table-cell;
   }
 
   .du-table tbody {
@@ -2021,6 +2022,10 @@
     min-width: 0;
   }
 
+  .du-table td > .du-badge {
+    justify-self: start;
+  }
+
   .du-table .du-row-detail {
     overflow: visible;
     white-space: normal;
@@ -2034,10 +2039,7 @@
     border-bottom: 1px solid var(--border);
   }
 
-  .du-table td:first-child::before {
-    display: none;
-  }
-
+  .du-table td:first-child::before,
   .du-table td:last-child::before {
     display: none;
   }
@@ -2095,6 +2097,53 @@
   .du-table-skeleton__row > :nth-child(5),
   .du-table-skeleton__row > :nth-child(6) {
     display: none;
+  }
+
+  .du-table.du-history-table td:nth-child(4) {
+    display: grid;
+  }
+
+  .du-table.du-history-table td:last-child {
+    display: grid;
+    grid-template-columns: 104px minmax(0, 1fr);
+    gap: 10px;
+    padding: 7px 0;
+    border: 0;
+    text-align: left;
+  }
+
+  .du-table.du-history-table td:last-child::before {
+    display: block;
+  }
+
+  .du-table.du-history-table td > .du-badge {
+    justify-self: start;
+  }
+}
+
+@media (max-width: 760px) {
+  .du-dashboard-tools {
+    width: 100%;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .du-toolbar {
+    gap: 8px;
+  }
+
+  .du-search {
+    flex-basis: 100%;
+  }
+
+  .du-filter-tabs {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  .du-group-toggle {
+    margin-left: auto;
   }
 
   .du-drawer {
@@ -2189,28 +2238,17 @@
   }
 }
 
+@media (max-width: 420px) {
+  .du-filter-tabs {
+    flex-wrap: wrap;
+  }
+
+  .du-filter-tabs__tab {
+    flex: 1 1 calc(50% - 3px);
+  }
+}
+
 @media (max-width: 760px) {
-  .du-table.du-history-table td:nth-child(4) {
-    display: grid;
-  }
-
-  .du-table.du-history-table td:last-child {
-    display: grid;
-    grid-template-columns: 104px minmax(0, 1fr);
-    gap: 10px;
-    padding: 7px 0;
-    border: 0;
-    text-align: left;
-  }
-
-  .du-table.du-history-table td:last-child::before {
-    display: block;
-  }
-
-  .du-table.du-history-table td > .du-badge {
-    justify-self: start;
-  }
-
   .du-history-toolbar {
     align-items: stretch;
   }

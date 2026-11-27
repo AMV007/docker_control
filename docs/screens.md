@@ -114,7 +114,10 @@ Tabbed settings page (FR-3.2.4, FR-3.4.1–FR-3.4.3, FR-3.5.1–FR-3.5.4, FR-3.7
 
 ## 8. Responsive behavior
 
-- ≥1024 px: full table, summary cards in a row.
-- 640–1023 px: two-column cards, condensed table columns.
-- <640 px: rows become cards; toolbar collapses search into a full-width field; nav becomes an icon bar; details panel becomes full-screen.
+- ≥1140 px: full five-column tables; summary cards stay in one row above 1100 px.
+- 1024–1139 px: the container table hides the Last update column so row actions stay visible; summary cards use two columns at 1100 px and below.
+- 761–1023 px: container and history rows become cards; summary cards use two columns; the top bar stays on one row.
+- 521–760 px: card rows; the top bar nav wraps to a second row, search takes a full row, history filters stack and dialogs become bottom sheets.
+- ≤540 px: settings tabs wrap; ≤520 px: the container detail panel becomes full-screen; ≤420 px: container filter tabs use a 2×2 grid.
+- Summary cards use a 2×2 grid below 520 px.
 - Minimum supported width: 360 px.

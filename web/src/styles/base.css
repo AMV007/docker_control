@@ -14,8 +14,7 @@ body {
   color: var(--text);
   background:
     radial-gradient(circle at 12% 0%, var(--bg-accent), transparent 42%),
-    radial-gradient(circle at 92% 100%, var(--brand-soft), transparent 46%),
-    var(--bg);
+    radial-gradient(circle at 92% 100%, var(--brand-soft), transparent 46%), var(--bg);
   font-family: var(--font-sans);
   font-size: 16px;
   line-height: 1.5;
@@ -87,7 +86,7 @@ button:disabled {
   left: 8px;
   z-index: 100;
   padding: 10px 14px;
-  color: #fff;
+  color: var(--on-accent);
   background: var(--brand-strong);
   border-radius: var(--radius-sm);
   transform: translateY(-160%);

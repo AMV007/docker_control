@@ -10,7 +10,10 @@ describe('App authentication flows', () => {
         return jsonResponse({ ...session, setupRequired: true })
       }
       if (url === '/api/setup') {
-        return jsonResponse({ ...session, authenticated: true, setupRequired: false }, { status: 201 })
+        return jsonResponse(
+          { ...session, authenticated: true, setupRequired: false },
+          { status: 201 },
+        )
       }
       throw new Error(`unexpected request ${url}`)
     })
@@ -21,7 +24,9 @@ describe('App authentication flows', () => {
     ).toBeInTheDocument()
 
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'longenough1' } })
-    fireEvent.change(screen.getByLabelText('Confirm password'), { target: { value: 'longenough1' } })
+    fireEvent.change(screen.getByLabelText('Confirm password'), {
+      target: { value: 'longenough1' },
+    })
     fireEvent.click(screen.getByRole('button', { name: 'Create password' }))
 
     expect(await screen.findByRole('heading', { name: 'Containers' })).toBeInTheDocument()
@@ -61,7 +66,10 @@ describe('App authentication flows', () => {
       if (url === '/api/login') {
         attempts += 1
         if (attempts === 1) {
-          return jsonResponse({ error: 'invalid password', code: 'invalid_password' }, { status: 401 })
+          return jsonResponse(
+            { error: 'invalid password', code: 'invalid_password' },
+            { status: 401 },
+          )
         }
         return jsonResponse({ authenticated: true })
       }
@@ -128,6 +136,30 @@ describe('App authentication flows', () => {
     await waitFor(() => {
       expect(fetchMock.mock.calls.some(([url]) => String(url) === '/api/logout')).toBe(true)
     })
+  })
+
+  it('moves focus into the account menu and restores it on Escape', async () => {
+    mockFetch((url) => {
+      if (url === '/api/session') {
+        return jsonResponse({ ...session, authenticated: true })
+      }
+      throw new Error(`unexpected request ${url}`)
+    })
+
+    renderApp('/containers')
+    await screen.findByRole('heading', { name: 'Containers' })
+
+    const trigger = screen.getByRole('button', { name: /admin/i })
+    trigger.focus()
+    fireEvent.click(trigger)
+    const signOut = screen.getByRole('menuitem', { name: 'Sign out' })
+    await waitFor(() => {
+      expect(signOut).toHaveFocus()
+    })
+
+    fireEvent.keyDown(signOut, { key: 'Escape' })
+    expect(screen.queryByRole('menuitem')).not.toBeInTheDocument()
+    expect(trigger).toHaveFocus()
   })
 
   it('redirects unauthenticated routes to login and keeps the requested path', async () => {

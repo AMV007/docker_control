@@ -69,7 +69,7 @@
 }
 
 .du-button--primary {
-  color: #fff;
+  color: var(--on-accent);
   background: var(--brand-strong);
   border-color: var(--brand-strong);
   box-shadow: var(--shadow-sm);
@@ -100,7 +100,7 @@
 }
 
 .du-button--danger {
-  color: #fff;
+  color: var(--on-danger);
   background: var(--danger-strong);
   border-color: var(--danger-strong);
 }
@@ -148,6 +148,11 @@
 
 .du-field__input:hover {
   border-color: var(--faint);
+}
+
+.du-field__input::placeholder {
+  color: var(--faint);
+  opacity: 1;
 }
 
 .du-field__input:focus {
@@ -256,6 +261,7 @@
 }
 
 .du-toggle__input:checked + .du-toggle__track .du-toggle__thumb {
+  background: var(--on-accent);
   transform: translateX(18px);
 }
 
@@ -494,7 +500,12 @@
 }
 
 .du-toast__close {
-  padding: 2px 5px;
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+  place-items: center;
+  padding: 0;
   color: var(--muted);
   background: transparent;
   border: 0;

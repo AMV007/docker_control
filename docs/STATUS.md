@@ -2,7 +2,7 @@
 
 ## Current state
 
-Step 14 is done: the Settings screen has schedule, notifications, registries, security and about tabs with validation, masked secrets, save/discard, channel and registry tests, password change and logout-all. Step 15 (UX polish and accessibility) is next. Tests: model, store, docker, fake, updater, registry, scheduler, notify, auth, run, httpapi, webui Go suites, 62 Vitest.
+Step 15 is done: layouts were verified at 360/768/1280 px, the container/history tables become cards below 1024 px, dark-mode contrast and keyboard focus were fixed across shared controls, and loading/empty/toast/dialog states were normalized. Step 16 (demo mode and full Playwright E2E) is next. Tests: model, store, docker, fake, updater, registry, scheduler, notify, auth, run, httpapi, webui Go suites, 63 Vitest.
 
 ## Implementation plan
 
@@ -90,11 +90,11 @@ Step 14 is done: the Settings screen has schedule, notifications, registries, se
   - **Files:** `web/src/screens/Settings.tsx` + sections, tests.
   - **Done:** five tabs with a shared save/discard bar and dirty-state feedback; client and server field errors switch to the affected tab; schedule preview and health fields; masked Telegram/webhook/registry secrets keep the stored value; notification tests save pending edits first; DSM availability, channel statuses, registry add/remove/test with a required image; password change and logout-all; runtime details and README install link; all tab controls resolve to hidden/visible panels, tabs wrap below 540 px; 12 new tests, all 62 Vitest; Go tests, lint and build green; browser-verified at desktop and 360/390 px widths.
 
-- [ ] 15. UX polish and accessibility
+- [x] 15. UX polish and accessibility
   - **Goal:** production-quality states, responsive layout, keyboard access, themes and micro-interactions.
   - **Requirements:** FR-3.1.5 (error/empty states), FR-3.7.5, NFR-7.
   - **Files:** `web/src/styles`, shared components, tests.
-  - **Done:** 360/768/1280 px layouts verified with screenshots; table-to-cards behavior; keyboard-only main flows; focus visible; ARIA labels; contrast AA; skeletons, toasts, confirmations and empty states consistent; tests green.
+  - **Done:** 360/768/1280 px layouts verified with screenshots; light/dark contrast checked at 360 and 1280 px; container/history rows become cards below 1024 px and the 1024–1139 px table hides Last update so actions stay visible; 360 px badge/label wrapping and 2×2 filter tabs; keyboard skip link, settings tabs, account menu and dialog focus recovery; visible focus; AA contrast for dark accent buttons/checkboxes; 28 px toast close; consistent container/history empty states; all 63 Vitest tests plus Go tests, lint and build green.
 
 - [ ] 16. Demo mode and full Playwright E2E
   - **Goal:** deterministic seeded demo and end-to-end coverage of the main flows; real-Docker E2E script.
@@ -128,6 +128,7 @@ Step 14 is done: the Settings screen has schedule, notifications, registries, se
 
 ## Journal
 
+- 2026-11-27: Step 15 complete — responsive audit fixed the 768 px table clipping by switching rows to cards below 1024 px and hiding Last update at 1024–1139 px; 360 px wrapping/filter fixes; dark-theme accent/checkbox contrast and dialog/account-menu focus; toast/empty-state polish; 63 Vitest tests green.
 - 2026-11-27: Step 14 complete — tabbed settings with save/discard and dirty tracking, schedule/health validation, notification and registry test buttons, masked secrets, password change/logout-all, runtime About data; inactive panels stay mounted but hidden, tabs wrap at narrow widths; 62 Vitest tests green and browser-verified at desktop and mobile widths.
 - 2026-11-27: Step 13 complete — full-height container details panel with fresh inspect data, policy/actions and recent history; History route with container/status filters, pagination, entry details and live refresh; 50 Vitest tests green.
 - 2026-11-27: Step 12 review fixes — general last-run persistence and distinct problem counts, NAS timezone formatting, local/failed check errors with timestamps, SSE 404 recovery, overlapping-reload protection, scoped overview errors, shared summary formatting, neutral badge tones, health/retry/accessibility polish; 40 Vitest and all Go tests green.

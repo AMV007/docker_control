@@ -301,6 +301,19 @@ export function HistoryScreen() {
 
       {state.status === 'ready' && state.entries.length === 0 ? (
         <section className="du-empty" aria-labelledby="history-empty-title">
+          <span className="du-empty__icon" aria-hidden="true">
+            <svg viewBox="0 0 48 48">
+              <circle cx="24" cy="24" r="13" fill="none" stroke="currentColor" strokeWidth="3" />
+              <path
+                d="M24 17v8l6 3"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="3"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </span>
           <h2 id="history-empty-title">
             {filtersActive ? 'No matching history' : 'No updates yet'}
           </h2>

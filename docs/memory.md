@@ -107,6 +107,14 @@
 - Registry test credentials are sent only for unsaved entries. Saved entries match by host + username + masked password and send `{image}` so the backend reuses stored credentials; the image host must match the credential host.
 - The About README link uses the module path `github.com/maxim/dockup` and the `#install-on-synology` anchor.
 
+### Responsive and accessibility
+- The current container table needs about 1068 px. It becomes cards at ≤1023 px and hides the Last update column at 1024–1139 px; the full five-column table fits at ≥1140 px. Lowering these thresholds hides row actions behind an internal scroll.
+- In card mode `.du-table-wrap` must stay `position: relative`: the visually hidden `thead` contains an absolutely positioned `sr-only` span that otherwise widens the document at 768 px.
+- At 360 px the scheduler badge and stat labels must wrap. Container filter tabs switch to a 2×2 grid at ≤420 px instead of clipping the Problems tab. Settings tabs wrap at ≤540 px.
+- Dark-theme accent fills are light, so primary/danger buttons and the skip link use `--on-accent`/`--on-danger` (dark ink). White text fails contrast on `#8dbfff` and `#ffb8b1`. Native checkboxes use `--control-accent` (`#2f7fdf` in dark) so the white check stays above 4:1.
+- Account menu: opening moves focus to the menu item, arrows/Home/End move within items, Escape restores the trigger, and focus-out closes it. Dialog Tab handling recaptures focus when the active element is outside the dialog (for example after clicking body text).
+- Toast close is 28×28; History empty and filtered-empty states use the same icon card as Containers.
+
 ### Frontend dashboard
 - The dashboard loads overview and containers with `Promise.allSettled`. A failed overview keeps the container list and shows a scoped warning; a failed containers request is the screen error. Unchecked containers are normalized to `unknown` by the API, and the hook keeps a defensive fallback for partial or older responses.
 - `useDashboardData` uses a request sequence ref, so only the newest overlapping initial/reload/finish request can update state.
