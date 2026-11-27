@@ -138,6 +138,13 @@ func TestSettingsMasked(t *testing.T) {
 	}
 }
 
+func TestSettingsMaskedKeepsEmptyRegistryList(t *testing.T) {
+	masked := DefaultSettings().Masked()
+	if masked.Registries == nil {
+		t.Fatal("masked registries = nil, want an empty list")
+	}
+}
+
 func TestSettingsMergeSecrets(t *testing.T) {
 	old := DefaultSettings()
 	old.Notifications.Telegram.Token = "old-token"

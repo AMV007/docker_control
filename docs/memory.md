@@ -23,7 +23,7 @@
 - 2026-11-27: Recreate keeps the old stopped container (renamed) until the new one passes its health check, then removes it without volumes. Rollback renames and starts the old container.
 - 2026-11-27: Auto-updates only run inside the maintenance window; if the scheduled time is outside, the run is deferred to the next window start. Manual actions bypass the window.
 - 2026-11-27: History stores update attempts only (not every check), capped at 1000 entries.
-- 2026-11-27: `--fake-engine` provides seeded demo data for development and Playwright; the packaged service never passes the flag.
+- 2026-11-27: `--fake-engine` provides a deterministic seeded demo for development and Playwright: five containers, checks, policies, schedule and a previous run, guarded by the `demo_seeded` metadata key. The packaged service never passes the flag.
 
 ## Gotchas
 
@@ -41,17 +41,21 @@
 - Docker SDK v28 uses `container.InspectResponse`, `container.ListOptions`, `image.PullOptions`; the old `types.ContainerJSON`/`types.ImagePullOptions` names are gone.
 - `container.InspectResponse` embeds a pointer `*ContainerJSONBase`; accessing promoted fields (`ID`, `Name`, `State`, `HostConfig`) panics when it is nil. `MapInspect` copies the base first.
 - Health checks must treat `State.Restarting` independently of `State.Running`: a crash-looping container can report running=true and restarting=true.
-- The fake engine deep-copies inspect responses through JSON so tests cannot mutate stored state; pull results are only available to `Create` after `Pull` was called, matching real behavior.
+- The fake engine deep-copies inspect responses through JSON so tests cannot mutate stored state; pull results are only available to `Create` after `Pull` was called, matching real behavior. `Create` copies the pulled repo digests into the new container and records them for later `ImageDigests` calls, so post-update checks stay up to date. A created container with a healthcheck starts in `starting` and `Start` marks it healthy.
 - `go-containerregistry` rejects invalid `sha256:` digests, so tests must use 64-hex-character digests when exercising digest selection.
 - `go-containerregistry` uses HTTP for localhost registries and retries a 401 challenge with basic auth, so an `httptest` server wrapping `pkg/registry` is enough to test public and private registry checks.
+- Digests have two shapes: `RepoDigests` store `repo@sha256:...`, while `CheckResult.RemoteDigest` and `SelectRepoDigest` return bare `sha256:...`. Compare bare digests only; the demo seed follows the same rule.
 - Registry checks return the failure status inside `model.CheckResult` instead of a Go error; the run layer never aborts a batch because one manifest lookup failed.
 - Scheduler math uses naive local wall-clock time via `time.Date`, so DST transitions can shift a window boundary by an hour; accepted for a NAS-local maintenance window.
 - Authentication uses signed stateless cookies, so logout and password change invalidate sessions by bumping a persisted epoch; there is no per-device revocation.
+- Playwright API requests need `X-DockUp-Request: 1`; the browser client adds it automatically. Logging out from a protected screen redirects to `/login?next=...`, not bare `/login`.
+- `append([]T(nil), empty...)` returns a nil slice even when the source is non-nil empty. Masking settings must use a non-nil destination (`make([]T, 0, len)`), otherwise the UI receives `registries: null` and crashes while cloning.
 - Policy resolution lives in `httpapi.applyPolicy`: a stored UI policy overrides `dockup.enable`; otherwise the label wins; unsafe containers are forced to disabled. Policy is keyed by container name, not image.
 - Registry credentials have no repository, so the registry test endpoint requires an explicit image reference; it reuses saved credentials unless the request supplies username/password.
 - `model.Settings.MergeSecrets` is the single implementation of blank/masked secret preservation for settings PUT.
 - The API distinguishes Docker not-found with `docker/errdefs`; the fake engine wraps its missing-container errors the same way.
 - Tests use bcrypt cost 4; production sessions use cost 12, and the first-run setup/login latency on the NAS is expected to be a few hundred milliseconds.
+- Playwright browsers may be preinstalled under a read-only `PLAYWRIGHT_BROWSERS_PATH` such as `/opt/playwright-browsers`. `make e2e` passes `E2E_BROWSERS_PATH` (default `$HOME/.cache/ms-playwright`) and installs Chromium there; do not rely on the inherited path.
 - `X-Forwarded-For` is honored for rate limiting only when the direct connection comes from loopback, matching the DSM reverse-proxy deployment; a direct LAN client cannot spoof its key.
 - `NextRun` may legitimately return a time in the past (overdue inside the window); the ticker treats `next <= now` as due instead of requiring a future timestamp.
 - Plan mounts combine existing `HostConfig.Mounts` (preserves volume options) with inspect mounts for targets not covered by `Binds`; this is what keeps anonymous volumes alive without duplicating bind mounts.
@@ -63,6 +67,7 @@
 - Active and finished run snapshots are in memory (last 20); service restart loses them, but persisted history/check state makes the next run recoverable.
 - Notifications are sent after the run is marked finished, so a slow channel does not delay the next run or the HTTP response.
 - The SSE handler sends the current snapshot on subscribe and flushes after each step; test it through `httptest.NewServer`, not a recorder.
+- A fast run can publish its final SSE event before the POST start response is processed. `useRunStream.track` ignores a stale `running` snapshot for an already-finished run and notifies `onFinished` once; without this the progress drawer stays "Running" after the container is already updated.
 
 ### Compose projects
 - Project containers carry `com.docker.compose.project` / `.service` labels; preserving all labels and the container name keeps them attached to the project after recreation.
@@ -96,7 +101,7 @@
 - `Dialog` has a `panel` variant: it renders a full-height right-side panel with a scrollable body and reuses the existing focus trap, Escape handling and body scroll lock. The mobile overrides live at the end of `app.css`; keep them after the generic dialog rules or the bottom-sheet styles win.
 - Container details are fetched fresh from `GET /api/containers/{name}` every time the panel opens and again when `run.finishedAt` changes. The API returns up to 10 history entries; the panel shows the newest 5. Do not reuse the dashboard row object for the inspect fields.
 - The dashboard row opens details from either the name button or a non-interactive row click. Interactive descendants (`button`, `a`, `input`, `label`) must keep their own actions.
-- The history table uses `du-table du-history-table`; the shared responsive rules hide column 4, so the history-specific overrides at 900 px and 760 px keep the status column visible. Mobile data labels use the same `td::before` pattern as the dashboard.
+- The history table uses `du-table du-history-table`; it shares the ≤1023 px card mode and the 1024–1139 px Last update hiding rule, with history-specific column overrides so Status, Trigger and Duration stay visible. Mobile data labels use the same `td::before` pattern as the dashboard.
 - `HistoryScreen` requests 20 entries with `container` and `status` query parameters, keeps the page on SSE finish, and builds container options from live inventory plus the current page so removed containers remain selectable.
 
 ### Settings
@@ -124,7 +129,7 @@
 - `overview.timeZone` prefers a real IANA zone from `TZ`, `/etc/timezone` or the `/etc/localtime` target. If it is still `Local`, the UI formats the run timestamp with its own RFC3339 offset and labels it `UTC±HH:MM`. Use `hour12: false` for scheduling times.
 - The Toggle input must overlay the 42×24 track and the label must be positioned. A 1×1 absolutely positioned input can sit at the page origin and is neither clickable by Playwright nor reliably hit by a pointer.
 - In mobile card mode, `td::before` must occupy grid column 1 and all cell children must be forced to column 2. Without that, `Health: …` and check details auto-flow under the label column.
-- The fake engine is intentionally empty until step 16. Browser checks of populated dashboard rows use Playwright route fulfillment; the live fake-engine run still verifies the SSE drawer and policy/action wiring.
+- The fake engine is seeded by `fake.Seed()` and the demo store marker; browser checks of populated dashboard rows can use the real fake-engine server (Playwright E2E does).
 - `FakeEventSource` in `web/src/test/eventSource.ts` resets its instance list per test and emits `open`/`run`/`error`; use it for dashboard SSE tests.
 - The last-run card uses relative time as its large value and keeps the result in a badge, avoiding a duplicate result title; its detail shows the trigger and summary.
 - While a run is active, confirmation primary buttons are disabled, but the dialog can still be dismissed; only the action that is currently starting blocks closing. Do not guard dismissal with the broad `busy` flag.

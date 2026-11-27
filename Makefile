@@ -4,9 +4,10 @@ VERSION := $(shell cat VERSION)
 GO_VERSION ?= 1.27.4
 GO ?= $(shell command -v go 2>/dev/null || echo $(HOME)/.local/go/bin/go)
 GOFMT ?= $(shell command -v gofmt 2>/dev/null || echo $(HOME)/.local/go/bin/gofmt)
+E2E_BROWSERS_PATH ?= $(HOME)/.cache/ms-playwright
 LDFLAGS := -s -w -X github.com/maxim/dockup/internal/version.Version=$(VERSION)
 
-.PHONY: tools web-deps web-build ensure-embed build test lint dev-api dev-web clean
+.PHONY: tools web-deps web-build ensure-embed build test lint e2e dev-api dev-web clean
 
 tools:
 	@if ! command -v go >/dev/null 2>&1 && [ ! -x "$(HOME)/.local/go/bin/go" ]; then \
@@ -41,6 +42,11 @@ lint: ensure-embed
 	$(GO) vet ./...
 	@cd web && npm run lint
 	@cd web && npm run typecheck
+
+e2e: build
+	@rm -rf build/e2e
+	@cd web && PLAYWRIGHT_BROWSERS_PATH="$(E2E_BROWSERS_PATH)" npx playwright install chromium
+	@cd web && PLAYWRIGHT_BROWSERS_PATH="$(E2E_BROWSERS_PATH)" npx playwright test
 
 dev-api: ensure-embed
 	$(GO) run ./cmd/dockup --fake-engine --port 8099

@@ -116,6 +116,13 @@ func TestEngineLifecycle(t *testing.T) {
 	if newInspect.Image != "sha256:new" {
 		t.Fatalf("new image = %q", newInspect.Image)
 	}
+	digests, err := engine.ImageDigests(ctx, newInspect.Image)
+	if err != nil {
+		t.Fatalf("image digests: %v", err)
+	}
+	if len(digests) != 1 || digests[0] != "nginx@sha256:new" {
+		t.Fatalf("image digests = %v", digests)
+	}
 	if _, ok := engine.Get("web-old"); ok {
 		t.Fatal("old container still exists")
 	}

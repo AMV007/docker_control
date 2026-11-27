@@ -71,8 +71,13 @@ func run() error {
 	defer db.Close()
 
 	var engine docker.Engine
+	checker := registry.NewChecker(logger).Check
 	if *fakeEngine {
-		engine = fake.New()
+		engine = fake.Seed()
+		checker = fake.DemoCheck
+		if err := seedDemoStore(ctx, db, engine, logger); err != nil {
+			return err
+		}
 	} else {
 		client, err := docker.New("", logger)
 		if err != nil {
@@ -91,7 +96,7 @@ func run() error {
 		Engine:   engine,
 		Store:    db,
 		Updater:  updater.New(engine, db, logger),
-		Checker:  registry.NewChecker(logger).Check,
+		Checker:  checker,
 		Notifier: dispatcher,
 		Logger:   logger,
 		Context:  ctx,

@@ -212,7 +212,7 @@ func (s Settings) Masked() Settings {
 	out := s
 	out.Notifications.Telegram.Token = mask(s.Notifications.Telegram.Token)
 	out.Notifications.Webhook.Secret = mask(s.Notifications.Webhook.Secret)
-	out.Registries = append([]RegistryCredential(nil), s.Registries...)
+	out.Registries = append(make([]RegistryCredential, 0, len(s.Registries)), s.Registries...)
 	for i := range out.Registries {
 		out.Registries[i].Password = mask(out.Registries[i].Password)
 	}

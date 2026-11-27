@@ -29,7 +29,8 @@ flowchart LR
 - Listener: `0.0.0.0:8099` (fixed). UI and API are same-origin, so no CORS.
 - Service user: root (Docker socket). DSM package privilege `run-as: root`.
 - The React build is embedded with `//go:embed`; no static files on disk except the binary.
-- `--fake-engine` replaces the Docker adapter with an in-memory fake and seeds demo data (never used by the package).
+- `--fake-engine` replaces the Docker adapter with an in-memory fake seeded with a demo fleet (never used by the package). The seed lives in `internal/docker/fake/seed.go`; `cmd/dockup/demo.go` adds policies, checks, schedule settings and a previous run once, guarded by the `demo_seeded` metadata key. Registry checks use `fake.DemoCheck`.
+- The demo fleet is a three-service `storefront` project (`storefront-web` outdated, `storefront-api` current, `storefront-db` current), an outdated `worker` whose health check always fails after recreation to exercise rollback, and an auto-remove `mailer` that reports a registry authentication failure and is unsafe to update.
 
 ## Layers and packages
 
@@ -263,9 +264,9 @@ packaging/
 
 - Go unit tests: planner (fixtures of inspect JSON with volumes/networks/ports), scheduler (table-driven clock cases incl. midnight windows), registry (in-memory registry from `go-containerregistry`), auth, store, notifiers (httptest), API handlers (fake engine).
 - Fake engine: scripted pull/create/start/health failures to exercise success, up-to-date, rollback, rollback failure, stopped container, unsafe container, compose labels.
-- Frontend: Vitest + Testing Library for auth flows, theme, API/client errors and base components; Playwright E2E against the backend with `--fake-engine` covering setup, login, list, toggle, check, update, rollback display, history, settings, theme and mobile viewport.
+- Frontend: Vitest + Testing Library for auth flows, theme, API/client errors and base components; Playwright E2E in `web/playwright/` (config `web/playwright.config.ts`) against a fresh seeded backend with `--fake-engine`, covering setup, login, list, toggle, check, update, rollback display, history, settings, theme and a 360 px mobile viewport. `make e2e` builds the binary, resets `build/e2e/`, starts the server on 8098, installs Chromium into `E2E_BROWSERS_PATH` when needed and runs the suite serially.
 - SPK: `validate-spk.sh` checks archive layout, executable bits, INFO fields, version consistency and required UI assets; scripts pass `sh -n`.
-- Real-Docker E2E script (`scripts/e2e-docker.sh`) is provided for a machine with Docker: starts a local registry and two test containers, runs a check and an update, asserts the new image and preserved config. It is not runnable in this environment (no Docker).
+- Real-Docker E2E script (`scripts/e2e-docker.sh`) is provided for a machine with Docker: starts a local registry, publishes two versions of a health-checked image, starts one selected and one unselected container, runs a real check and update through DockUp, then asserts the new image, environment, labels, port binding and named volume, plus that the unselected container stayed on the old image. It is syntax-checked here (`sh -n`) but not runnable in this environment (no Docker).
 
 ## Where to make a change
 

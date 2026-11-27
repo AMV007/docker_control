@@ -43,7 +43,7 @@ make dev-web   # Vite dev server with API proxy
 make test      # Go + Vitest + frontend type checks
 make lint      # go vet, gofmt check, ESLint, tsc
 make build     # static binary + embedded UI in build/
-make e2e       # Playwright against the fake engine
+make e2e       # Playwright against the seeded fake engine
 make spk       # build/dist/dockup-<version>-x86_64.spk
 ```
 
@@ -54,6 +54,14 @@ Run without Docker using the seeded fake engine:
 ```
 
 Demo mode stores its database in `data/dockup.db`. Use `--data /path/to/dockup.db` to override it. The first browser visit asks for an admin password (minimum 10 characters); there is no default password.
+
+`--fake-engine` seeds five containers (a three-service storefront project, a worker that always fails its post-update health check, and an unsafe auto-remove mailer), deterministic registry checks, auto-update policies, schedule settings and a previous run. Every response is marked `demo: true` and the UI shows the demo banner.
+
+`make e2e` starts a fresh demo instance on port 8098, resets `build/e2e/`, and runs Playwright against Chromium. The browser is downloaded once into `$HOME/.cache/ms-playwright`; override `E2E_BROWSERS_PATH` if browsers live elsewhere. It covers setup, login, listing, policy toggles, checks, a successful update, a rolled-back update, history, settings, themes and the 360 px mobile layout.
+
+### Real-Docker E2E
+
+`scripts/e2e-docker.sh` is for a disposable machine with a reachable Docker daemon. It builds a local `registry:2`, publishes two versions of a tiny health-checked image, starts one selected and one unselected container, runs a real check and update through DockUp, then asserts the image ID, environment, labels, port and named volume were preserved and that the unselected container stayed untouched. It needs the repository build prerequisites plus Docker, and uses ports 5001, 18080 and 8097. Override them with `DOCKUP_E2E_REGISTRY_PORT`, `DOCKUP_E2E_APP_PORT`, `DOCKUP_E2E_PORT` and the password with `DOCKUP_E2E_PASSWORD`.
 
 ## Install on Synology
 

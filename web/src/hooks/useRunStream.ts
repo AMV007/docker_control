@@ -14,6 +14,7 @@ export function useRunStream(callbacks: RunStreamCallbacks = {}) {
   const [run, setRun] = useState<RunSnapshot | null>(null)
   const [connection, setConnection] = useState<StreamConnection>('connecting')
   const runRef = useRef<RunSnapshot | null>(null)
+  const finishedRef = useRef<string | null>(null)
   const onStartedRef = useRef(callbacks.onStarted)
   const onFinishedRef = useRef(callbacks.onFinished)
 
@@ -33,12 +34,21 @@ export function useRunStream(callbacks: RunStreamCallbacks = {}) {
       onStartedRef.current?.(next)
     }
     if (next.state !== 'running' && previous?.id === next.id && previous.state === 'running') {
+      finishedRef.current = next.id
       onFinishedRef.current?.(next)
     }
   }, [])
 
   const track = useCallback(
     (next: RunSnapshot) => {
+      const current = runRef.current
+      if (next.state === 'running' && current?.id === next.id && current.state !== 'running') {
+        if (finishedRef.current !== current.id) {
+          finishedRef.current = current.id
+          onFinishedRef.current?.(current)
+        }
+        return
+      }
       apply(next)
     },
     [apply],

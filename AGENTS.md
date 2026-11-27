@@ -16,7 +16,7 @@ make spk        # build/dist/dockup-<version>-x86_64.spk
 make validate-spk
 ```
 
-Single test examples: `go test ./internal/updater/...`, `npm --prefix web run test -- Containers`, `npx --prefix web playwright test containers.spec.ts`.
+Single test examples: `go test ./internal/updater/...`, `npm --prefix web run test -- Containers`. Playwright E2E is serial and starts from a fresh database; run the whole `make e2e` target.
 
 ## Where to read
 

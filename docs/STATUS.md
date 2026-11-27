@@ -2,7 +2,7 @@
 
 ## Current state
 
-Step 15 is done: layouts were verified at 360/768/1280 px, the container/history tables become cards below 1024 px, dark-mode contrast and keyboard focus were fixed across shared controls, and loading/empty/toast/dialog states were normalized. Step 16 (demo mode and full Playwright E2E) is next. Tests: model, store, docker, fake, updater, registry, scheduler, notify, auth, run, httpapi, webui Go suites, 63 Vitest.
+Step 16 is done: `--fake-engine` seeds a deterministic five-container demo with a working update, a forced rollback and an unsafe container; the full Playwright suite covers setup, login, list, toggle, check, update, rollback, history, settings, theme and 360 px mobile. Step 17 (SPK packaging) is next. Tests: model, store, docker, fake, updater, registry, scheduler, notify, auth, run, httpapi, webui Go suites, 63 Vitest, 8 Playwright.
 
 ## Implementation plan
 
@@ -96,11 +96,11 @@ Step 15 is done: layouts were verified at 360/768/1280 px, the container/history
   - **Files:** `web/src/styles`, shared components, tests.
   - **Done:** 360/768/1280 px layouts verified with screenshots; light/dark contrast checked at 360 and 1280 px; container/history rows become cards below 1024 px and the 1024–1139 px table hides Last update so actions stay visible; 360 px badge/label wrapping and 2×2 filter tabs; keyboard skip link, settings tabs, account menu and dialog focus recovery; visible focus; AA contrast for dark accent buttons/checkboxes; 28 px toast close; consistent container/history empty states; all 63 Vitest tests plus Go tests, lint and build green.
 
-- [ ] 16. Demo mode and full Playwright E2E
+- [x] 16. Demo mode and full Playwright E2E
   - **Goal:** deterministic seeded demo and end-to-end coverage of the main flows; real-Docker E2E script.
   - **Requirements:** FR-3.8.5, NFR-6, acceptance scenarios of FR-3.1–FR-3.7.
-  - **Files:** `internal/docker/fake/seed.go`, `web/playwright/`, `playwright.config.ts`, `scripts/e2e-docker.sh`.
-  - **Done:** `--fake-engine` seeds a realistic dataset and UI shows the demo banner; `make e2e` passes setup, login, list, toggle, check, update, rollback, history, settings, theme and mobile scenarios; real-Docker script documented and syntax-checked.
+  - **Files:** `internal/docker/fake/seed.go`, `cmd/dockup/demo.go`, `web/playwright/`, `web/playwright.config.ts`, `scripts/e2e-docker.sh`, Makefile, README.
+  - **Done:** fake engine seeds a storefront project, an outdated web container, a healthy current API/DB, a worker whose update always rolls back, and an unsafe auto-remove mailer; deterministic registry checks; store seed adds policies, checks, schedule, last run and a scheduler marker; fake `Create` now records pulled image digests and health state; demo banner and `demo: true` already surface the mode. `make e2e` resets `build/e2e/`, installs Chromium, starts a fresh demo server on 8098 and passes 8 serial Playwright tests covering setup, login, list/summary, toggle, check, successful update, rollback, history/detail, settings, theme and mobile card/no-overflow. Fixed the stale-start SSE snapshot race that left the progress drawer running after a fast update, and the settings API returning `registries: null` for an empty list. `scripts/e2e-docker.sh` builds a local registry, publishes two image versions, runs a real check/update and asserts image, env, labels, port, volume and unselected-container isolation; `sh -n` passes. Docs updated.
 
 - [ ] 17. SPK packaging
   - **Goal:** installable DSM 7.2 x86_64 package with proper lifecycle scripts, icons and DSM main-menu entry.

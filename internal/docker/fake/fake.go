@@ -273,21 +273,29 @@ func (e *Engine) Create(_ context.Context, spec docker.CreateSpec) (string, erro
 
 	e.nextID++
 	id := fmt.Sprintf("fake-%d", e.nextID)
+	state := &container.State{Status: container.StateCreated}
+	if spec.Config != nil && spec.Config.Healthcheck != nil && len(spec.Config.Healthcheck.Test) > 0 {
+		state.Health = &container.Health{Status: container.Starting}
+	}
 	inspect := container.InspectResponse{
 		ContainerJSONBase: &container.ContainerJSONBase{
 			ID:         id,
 			Name:       "/" + spec.Name,
 			Image:      "sha256:pulled-" + spec.Name,
-			State:      &container.State{Status: container.StateCreated},
+			State:      state,
 			Created:    time.Now().UTC().Format(time.RFC3339Nano),
 			HostConfig: clonePtr(spec.HostConfig),
 		},
 		Config:          clonePtr(spec.Config),
 		NetworkSettings: &container.NetworkSettings{Networks: map[string]*network.EndpointSettings{}},
 	}
+	var repoDigests []string
 	if spec.Config != nil {
-		if pulled, ok := e.pulled[spec.Config.Image]; ok && pulled.ImageID != "" {
-			inspect.Image = pulled.ImageID
+		if pulled, ok := e.pulled[spec.Config.Image]; ok {
+			if pulled.ImageID != "" {
+				inspect.Image = pulled.ImageID
+			}
+			repoDigests = append(repoDigests, pulled.RepoDigests...)
 		}
 	}
 	if spec.Networking != nil {
@@ -295,7 +303,10 @@ func (e *Engine) Create(_ context.Context, spec docker.CreateSpec) (string, erro
 			inspect.NetworkSettings.Networks[name] = clonePtr(endpoint)
 		}
 	}
-	e.containers[spec.Name] = &fakeContainer{inspect: inspect}
+	e.containers[spec.Name] = &fakeContainer{inspect: inspect, repoDigests: repoDigests}
+	if inspect.Image != "" {
+		e.imageDigests[inspect.Image] = append([]string(nil), repoDigests...)
+	}
 	return id, nil
 }
 
@@ -315,6 +326,9 @@ func (e *Engine) Start(_ context.Context, id string) error {
 	c.inspect.State.Status = container.StateRunning
 	c.inspect.State.Running = true
 	c.inspect.State.Restarting = false
+	if c.inspect.State.Health != nil {
+		c.inspect.State.Health.Status = container.Healthy
+	}
 	return nil
 }
 
