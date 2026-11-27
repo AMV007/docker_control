@@ -25,7 +25,7 @@ flowchart LR
 ## Runtime topology
 
 - `dockup` binary from `/var/packages/dockup/target/dockup`.
-- Data: `/var/packages/dockup/var/dockup.db` (bbolt, 0600), log `/var/packages/dockup/var/dockup.log`. The `--data` flag overrides the database path; demo mode defaults to `data/dockup.db`.
+- Data: `/var/packages/dockup/var/dockup.db` (bbolt, 0600), log `/var/packages/dockup/var/dockup.log`. The `--data` flag overrides the database path; `--log` enables the 5 MB rotating file writer; demo mode defaults to `data/dockup.db`.
 - Listener: `0.0.0.0:8099` (fixed). UI and API are same-origin, so no CORS.
 - Service user: root (Docker socket). DSM package privilege `run-as: root`.
 - The React build is embedded with `//go:embed`; no static files on disk except the binary.
@@ -48,7 +48,7 @@ internal/notify/         dispatcher, DSM/Telegram/webhook channels, event format
 internal/run/            run manager: serialization, progress events, run state
 internal/httpapi/        routes, handlers, middleware, SSE
 internal/auth/           password hash, sessions, rate limit
-internal/logging/        slog setup, rotation
+internal/logging/        rotating file writer (5 MB, three files)
 ```
 
 Dependency direction: `cmd` → `httpapi`, `run`, `scheduler`; `run` → `updater`, `docker`, `registry`, `notify`, `store`; `updater` → `docker`, `store`, `notify` via interfaces. Domain packages never import `httpapi`.
@@ -244,28 +244,33 @@ All writes happen in bbolt transactions. The database file is created with 0600;
 
 ```
 packaging/
-  INFO                     package metadata (dockup, version, arch x86_64, dsm_app)
-  PACKAGE_ICON.PNG         72x72
-  PACKAGE_ICON_256.PNG     256x256
+  INFO                     package metadata (dockup, version, arch x86_64, admin port, DSM app)
+  PACKAGE_ICON.PNG         72x72 Package Center icon
+  PACKAGE_ICON_256.PNG     256x256 Package Center icon
   conf/privilege           run-as root
-  conf/resource            port/firewall declaration (if supported)
+  conf/resource            registers port_conf/dockup.sc with DSM
+  port_conf/dockup.sc      firewall / port-forwarding declaration for 8099/tcp
+  ui/                      DSM main-menu config and 16-256 px icons
   scripts/                 preinst, postinst, preuninst, postuninst, preupgrade, postupgrade, start-stop-status
-  ui/                      DSM main-menu registration (config + icons)
-  build-spk.sh             build binary + frontend, assemble, tar
-  validate-spk.sh          structure, permissions, version/arch checks
+  icons/generate.py        reproducible stdlib-only PNG generator
+  build-spk.sh             assemble package.tgz and the SPK
+  validate-spk.sh          structure, permissions, metadata, icons, version/arch checks
 ```
 
-- `package.tgz` contains the static `dockup` binary and license.
-- Scripts use `$SYNOPKG_PKGDEST`, `$SYNOPKG_PKGVAR`, `$SYNOPKG_PKGNAME`, write a PID file, redirect output to the log, and return correct status codes.
-- The DSM launcher file (exact format verified against DSM 7 docs during the packaging step) points to `http://<nas>:8099/`; the package must appear in the main menu.
-- The SPK is unsigned; README explains DSM trust settings and the manual-install warning.
+- The SPK root contains `INFO`, both `PACKAGE_ICON*.PNG`, `conf/`, `scripts/` and `package.tgz`. The SPK is unsigned; README explains DSM trust settings and the manual-install warning. No `LICENSE` file is included, so Package Center does not show a license agreement.
+- `package.tgz` contains the static `CGO_ENABLED=0` `dockup` binary, `ui/config`, the seven main-menu icons, and `port_conf/dockup.sc`. The UI must not be placed at the SPK root: `dsmuidir="ui"` in INFO links the extracted package target directory into DSM.
+- DSM main-menu integration uses `dsmuidir="ui"`, `dsmappname="SYNO.SDS.DockUp.Application"`, `adminprotocol`/`adminport` and `ui/config` with `type: "url"`, `protocol: "http"`, `port: "8099"`, `url: "/"` and `allUsers: true`.
+- `conf/resource` declares `port-config` with `port_conf/dockup.sc`, which exposes DockUp 8099/tcp to DSM firewall and port-forwarding rules.
+- Scripts are POSIX `sh`, executable, and use `$SYNOPKG_PKGDEST`, `$SYNOPKG_PKGPORT`, `$SYNOPKG_PKGNAME` and `$SYNOPKG_PKGVAR` (falling back to `/var/packages/dockup/var`). `start-stop-status` warns when the Docker socket is unavailable but still starts so boot ordering or a late Container Manager start cannot leave the package stopped; it writes a PID file, waits up to 20 s for `/api/health`, and returns DSM status codes 0/1/3. Stop sends TERM, waits 55 s (longer than the app shutdown budget), then KILL. The start command never passes `--fake-engine`, which the validator enforces.
+- Data and logs stay under `/var/packages/dockup/var/`; upgrade and uninstall scripts do not delete them. The packaged start command passes `--log`; `internal/logging.RotatingWriter` rotates at 5 MB and keeps the current file plus two backups (three files total). Log and PID files are created with mode 0600.
+- `make spk` builds the frontend and static binary, assembles `build/dist/dockup-<version>-x86_64.spk`; `make validate-spk` rebuilds and checks the archive, INFO version/arch/DSM target, executable bits, script syntax, icons, UI config, port declaration, binary version and absence of the fake engine in the lifecycle scripts.
 
 ## Testing strategy
 
 - Go unit tests: planner (fixtures of inspect JSON with volumes/networks/ports), scheduler (table-driven clock cases incl. midnight windows), registry (in-memory registry from `go-containerregistry`), auth, store, notifiers (httptest), API handlers (fake engine).
 - Fake engine: scripted pull/create/start/health failures to exercise success, up-to-date, rollback, rollback failure, stopped container, unsafe container, compose labels.
 - Frontend: Vitest + Testing Library for auth flows, theme, API/client errors and base components; Playwright E2E in `web/playwright/` (config `web/playwright.config.ts`) against a fresh seeded backend with `--fake-engine`, covering setup, login, list, toggle, check, update, rollback display, history, settings, theme and a 360 px mobile viewport. `make e2e` builds the binary, resets `build/e2e/`, starts the server on 8098, installs Chromium into `E2E_BROWSERS_PATH` when needed and runs the suite serially.
-- SPK: `validate-spk.sh` checks archive layout, executable bits, INFO fields, version consistency and required UI assets; scripts pass `sh -n`.
+- SPK: `validate-spk.sh` checks archive layout, executable bits, INFO fields, version consistency, icons, UI/port configuration and the absence of `--fake-engine` in lifecycle scripts; all scripts pass `sh -n`. The lifecycle was also exercised locally with a temporary Docker socket (start, health, crash status, stop, restart).
 - Real-Docker E2E script (`scripts/e2e-docker.sh`) is provided for a machine with Docker: starts a local registry, publishes two versions of a health-checked image, starts one selected and one unselected container, runs a real check and update through DockUp, then asserts the new image, environment, labels, port binding and named volume, plus that the unselected container stayed on the old image. It is syntax-checked here (`sh -n`) but not runnable in this environment (no Docker).
 
 ## Where to make a change

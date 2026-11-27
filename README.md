@@ -27,9 +27,9 @@ DockUp shows every container from Container Manager — standalone and compose P
 cmd/dockup/         service entry point
 internal/           backend packages (see docs/architecture.md)
 web/                React app
-packaging/          SPK build and DSM scripts
+packaging/          SPK metadata, lifecycle scripts, UI registration and validation
 docs/               requirements, screens, architecture, status, memory
-scripts/            helper scripts (SPK validation, real-Docker E2E)
+scripts/            real-Docker E2E helper
 ```
 
 ## Development
@@ -45,6 +45,7 @@ make lint      # go vet, gofmt check, ESLint, tsc
 make build     # static binary + embedded UI in build/
 make e2e       # Playwright against the seeded fake engine
 make spk       # build/dist/dockup-<version>-x86_64.spk
+make validate-spk  # rebuild and validate the SPK structure and metadata
 ```
 
 Run without Docker using the seeded fake engine:
@@ -65,13 +66,15 @@ Demo mode stores its database in `data/dockup.db`. Use `--data /path/to/dockup.d
 
 ## Install on Synology
 
-1. Download `dockup-<version>-x86_64.spk` from `build/dist/`.
+Prerequisite: DSM 7.2 on x86_64 with Docker or Container Manager installed and its socket available at `/var/run/docker.sock`.
+
+1. Build `dockup-<version>-x86_64.spk` with `make spk` (or download it from `build/dist/`).
 2. DSM → Package Center → Settings → set the trust level to allow packages from any publisher (the SPK is not signed by Synology).
 3. Package Center → Manual Install → choose the `.spk` → agree to the unsigned-package warning.
 4. Open DockUp from the DSM main menu (or `http://<nas>:8099`) and create the admin password.
 5. Tick the containers to keep updated and set a schedule/window in Settings.
 
-Logs: `/var/packages/dockup/var/dockup.log`. Data: `/var/packages/dockup/var/dockup.db`.
+Package Center can start, stop and report the service. On an upgrade, the database and logs under `/var/packages/dockup/var/` are preserved. Runtime logs are written to `/var/packages/dockup/var/dockup.log` and rotated at 5 MB, keeping three files; the database is `/var/packages/dockup/var/dockup.db`. The packaged service always starts without `--fake-engine`.
 
 ## Security
 

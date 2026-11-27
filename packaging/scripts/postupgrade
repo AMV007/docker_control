@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+PKG_NAME="${SYNOPKG_PKGNAME:-dockup}"
+PKG_VAR="${SYNOPKG_PKGVAR:-/var/packages/$PKG_NAME/var}"
+mkdir -p "$PKG_VAR"
+chmod 700 "$PKG_VAR"
+exit 0

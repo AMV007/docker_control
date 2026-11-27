@@ -2,7 +2,7 @@
 
 ## Current state
 
-Step 16 is done: `--fake-engine` seeds a deterministic five-container demo with a working update, a forced rollback and an unsafe container; the full Playwright suite covers setup, login, list, toggle, check, update, rollback, history, settings, theme and 360 px mobile. Step 17 (SPK packaging) is next. Tests: model, store, docker, fake, updater, registry, scheduler, notify, auth, run, httpapi, webui Go suites, 63 Vitest, 8 Playwright.
+Step 17 is done: `make spk` produces a DSM 7.2 x86_64 package with a DSM main-menu entry, port/firewall declaration, root privilege, POSIX lifecycle scripts, a static binary, 5 MB × 3 log rotation and no fake-engine launch. `make validate-spk` verifies the archive, metadata, icons, scripts, binary version and UI wiring; the lifecycle passed a local start/health/crash/stop/restart exercise. Step 18 (final verification and review-fix loop) is next. Tests: model, store, docker, fake, updater, registry, scheduler, notify, auth, run, httpapi, webui, logging Go suites, 63 Vitest, 8 Playwright.
 
 ## Implementation plan
 
@@ -102,11 +102,11 @@ Step 16 is done: `--fake-engine` seeds a deterministic five-container demo with 
   - **Files:** `internal/docker/fake/seed.go`, `cmd/dockup/demo.go`, `web/playwright/`, `web/playwright.config.ts`, `scripts/e2e-docker.sh`, Makefile, README.
   - **Done:** fake engine seeds a storefront project, an outdated web container, a healthy current API/DB, a worker whose update always rolls back, and an unsafe auto-remove mailer; deterministic registry checks; store seed adds policies, checks, schedule, last run and a scheduler marker; fake `Create` now records pulled image digests and health state; demo banner and `demo: true` already surface the mode. `make e2e` resets `build/e2e/`, installs Chromium, starts a fresh demo server on 8098 and passes 8 serial Playwright tests covering setup, login, list/summary, toggle, check, successful update, rollback, history/detail, settings, theme and mobile card/no-overflow. Fixed the stale-start SSE snapshot race that left the progress drawer running after a fast update, and the settings API returning `registries: null` for an empty list. `scripts/e2e-docker.sh` builds a local registry, publishes two image versions, runs a real check/update and asserts image, env, labels, port, volume and unselected-container isolation; `sh -n` passes. Docs updated.
 
-- [ ] 17. SPK packaging
+- [x] 17. SPK packaging
   - **Goal:** installable DSM 7.2 x86_64 package with proper lifecycle scripts, icons and DSM main-menu entry.
   - **Requirements:** FR-3.8.1–FR-3.8.4, NFR-1 (service hardening).
-  - **Files:** `packaging/` (INFO, privilege, scripts, ui, icons, `build-spk.sh`, `validate-spk.sh`), Makefile targets, README install section.
-  - **Done:** `make spk` produces `build/dist/dockup-1.0.0-x86_64.spk`; `make validate-spk` checks archive layout, INFO fields, version/arch, executable bits and UI assets; scripts pass `sh -n`; package runs without `--fake-engine`; install/upgrade/uninstall data behavior documented.
+  - **Files:** `packaging/` (INFO, privilege, resource, scripts, UI inside `package.tgz`, port config, icons, `build-spk.sh`, `validate-spk.sh`), Makefile targets, `internal/logging/`, `cmd/dockup/main.go`, README install section.
+  - **Done:** (1) `make spk` builds the frontend and a static `CGO_ENABLED=0` binary and produces `build/dist/dockup-0.1.0-x86_64.spk`. (2) INFO targets DSM 7.2 x86_64, declares port 8099, `dsmuidir=ui` and the DSM app key; `ui/config` plus 16–256 px icons are inside `package.tgz`; root icons are 72/256 px. (3) `conf/privilege` runs as root; `conf/resource` + `port_conf/dockup.sc` register 8099/tcp. (4) POSIX lifecycle scripts use SYNOPKG paths with fallbacks, warn if the Docker socket is unavailable, start with `--log`, wait for `/api/health`, write a 0600 PID file, implement DSM status 0/1/3, stop with TERM/KILL and preserve data on upgrade/uninstall. (5) `RotatingWriter` keeps three 5 MB files; main has `--log`; rotation and permissions are covered by tests. (6) Package never launches `--fake-engine`; validator rejects it in lifecycle scripts. (7) `make validate-spk` checks archive layout, INFO version/arch/DSM, icons, UI config, port config, executable bits, `sh -n`, binary version and fake-engine absence. (8) Local lifecycle test passed: start, health, kill -9 status 1, stop, restart, PID cleanup. README/architecture/memory updated.
 
 - [ ] 18. Final verification and review-fix loop
   - **Goal:** prove every requirement and fix all findings.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -15,6 +16,7 @@ import (
 	"github.com/maxim/dockup/internal/docker"
 	"github.com/maxim/dockup/internal/docker/fake"
 	"github.com/maxim/dockup/internal/httpapi"
+	"github.com/maxim/dockup/internal/logging"
 	"github.com/maxim/dockup/internal/model"
 	"github.com/maxim/dockup/internal/notify"
 	"github.com/maxim/dockup/internal/registry"
@@ -37,6 +39,7 @@ func run() error {
 	var (
 		port       = flag.Int("port", 8099, "HTTP port")
 		dataPath   = flag.String("data", "", "path to the bbolt database")
+		logFile    = flag.String("log", "", "path to the log file (rotated at 5 MB, keeping three files)")
 		fakeEngine = flag.Bool("fake-engine", false, "use the in-memory demo engine")
 		showVer    = flag.Bool("version", false, "print version and exit")
 	)
@@ -47,7 +50,16 @@ func run() error {
 		return nil
 	}
 
-	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	var logOutput io.Writer = os.Stdout
+	if *logFile != "" {
+		writer, err := logging.NewRotatingWriter(*logFile, 5*1024*1024, 2)
+		if err != nil {
+			return err
+		}
+		defer writer.Close()
+		logOutput = writer
+	}
+	logger := slog.New(slog.NewJSONHandler(logOutput, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	slog.SetDefault(logger)
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -87,8 +99,8 @@ func run() error {
 		engine = client
 	}
 
-	logPath := ""
-	if !*fakeEngine {
+	logPath := *logFile
+	if logPath == "" && !*fakeEngine {
 		logPath = "/var/packages/dockup/var/dockup.log"
 	}
 	dispatcher := notify.New(db.Settings, logger)

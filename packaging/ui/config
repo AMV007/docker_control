@@ -1,0 +1,15 @@
+{
+  ".url": {
+    "SYNO.SDS.DockUp.Application": {
+      "type": "url",
+      "icon": "images/icon_{0}.png",
+      "title": "DockUp",
+      "desc": "Docker container auto-updater",
+      "protocol": "http",
+      "port": "8099",
+      "url": "/",
+      "allUsers": true,
+      "grantPrivilege": "local"
+    }
+  }
+}

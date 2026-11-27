@@ -5,9 +5,10 @@ GO_VERSION ?= 1.27.4
 GO ?= $(shell command -v go 2>/dev/null || echo $(HOME)/.local/go/bin/go)
 GOFMT ?= $(shell command -v gofmt 2>/dev/null || echo $(HOME)/.local/go/bin/gofmt)
 E2E_BROWSERS_PATH ?= $(HOME)/.cache/ms-playwright
+CGO_ENABLED ?= 0
 LDFLAGS := -s -w -X github.com/maxim/dockup/internal/version.Version=$(VERSION)
 
-.PHONY: tools web-deps web-build ensure-embed build test lint e2e dev-api dev-web clean
+.PHONY: tools web-deps web-build ensure-embed build test lint e2e dev-api dev-web spk validate-spk clean
 
 tools:
 	@if ! command -v go >/dev/null 2>&1 && [ ! -x "$(HOME)/.local/go/bin/go" ]; then \
@@ -30,7 +31,7 @@ ensure-embed:
 
 build: web-build
 	@mkdir -p build
-	$(GO) build -trimpath -ldflags "$(LDFLAGS)" -o build/dockup ./cmd/dockup
+	CGO_ENABLED=$(CGO_ENABLED) $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o build/dockup ./cmd/dockup
 
 test: ensure-embed
 	$(GO) test ./...
@@ -47,6 +48,12 @@ e2e: build
 	@rm -rf build/e2e
 	@cd web && PLAYWRIGHT_BROWSERS_PATH="$(E2E_BROWSERS_PATH)" npx playwright install chromium
 	@cd web && PLAYWRIGHT_BROWSERS_PATH="$(E2E_BROWSERS_PATH)" npx playwright test
+
+spk: build
+	@packaging/build-spk.sh
+
+validate-spk: spk
+	@packaging/validate-spk.sh
 
 dev-api: ensure-embed
 	$(GO) run ./cmd/dockup --fake-engine --port 8099

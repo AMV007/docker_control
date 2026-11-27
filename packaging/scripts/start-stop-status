@@ -1,0 +1,125 @@
+#!/bin/sh
+set -u
+umask 077
+
+PKG_NAME="${SYNOPKG_PKGNAME:-dockup}"
+PKG_DIR="${SYNOPKG_PKGDEST:-/var/packages/$PKG_NAME/target}"
+PKG_VAR="${SYNOPKG_PKGVAR:-/var/packages/$PKG_NAME/var}"
+BIN="$PKG_DIR/dockup"
+DB="$PKG_VAR/dockup.db"
+LOG="$PKG_VAR/dockup.log"
+PID="$PKG_VAR/dockup.pid"
+PORT="${SYNOPKG_PKGPORT:-8099}"
+HEALTH_URL="http://127.0.0.1:$PORT/api/health"
+
+docker_available() {
+  case "${DOCKER_HOST:-}" in
+    unix://*) [ -S "${DOCKER_HOST#unix://}" ] ;;
+    tcp://*|http://*|https://*) return 0 ;;
+    "") [ -S /var/run/docker.sock ] ;;
+    *) return 0 ;;
+  esac
+}
+
+running_pid() {
+  [ -r "$PID" ] || return 1
+  pid="$(cat "$PID" 2>/dev/null || true)"
+  case "$pid" in
+    ''|*[!0-9]*) return 1 ;;
+  esac
+  kill -0 "$pid" 2>/dev/null || return 1
+  printf '%s' "$pid"
+}
+
+healthy() {
+  if ! command -v curl >/dev/null 2>&1; then
+    return 0
+  fi
+  curl -fsS --max-time 2 "$HEALTH_URL" >/dev/null 2>&1
+}
+
+start_service() {
+  if running_pid >/dev/null; then
+    return 0
+  fi
+  rm -f "$PID"
+  mkdir -p "$PKG_VAR" || return 1
+  chmod 700 "$PKG_VAR" || return 1
+  if [ ! -x "$BIN" ]; then
+    echo "DockUp binary is missing or not executable: $BIN" >>"$LOG"
+    return 1
+  fi
+  if ! docker_available; then
+    echo "Docker socket is unavailable: ${DOCKER_HOST:-/var/run/docker.sock}; Docker calls will fail until it appears" >>"$LOG"
+  fi
+
+  "$BIN" --port "$PORT" --data "$DB" --log "$LOG" >>"$LOG" 2>&1 &
+  child=$!
+  printf '%s\n' "$child" >"$PID"
+
+  attempt=0
+  while [ "$attempt" -lt 20 ]; do
+    if ! kill -0 "$child" 2>/dev/null; then
+      echo "DockUp exited during startup; see $LOG" >>"$LOG"
+      rm -f "$PID"
+      return 1
+    fi
+    if healthy; then
+      return 0
+    fi
+    attempt=$((attempt + 1))
+    sleep 1
+  done
+
+  echo "DockUp did not become healthy within 20 seconds; see $LOG" >>"$LOG"
+  kill "$child" 2>/dev/null || true
+  rm -f "$PID"
+  return 1
+}
+
+stop_service() {
+  pid="$(running_pid || true)"
+  if [ -z "$pid" ]; then
+    rm -f "$PID"
+    return 0
+  fi
+  kill "$pid" 2>/dev/null || true
+  attempt=0
+  while kill -0 "$pid" 2>/dev/null; do
+    attempt=$((attempt + 1))
+    if [ "$attempt" -ge 55 ]; then
+      kill -KILL "$pid" 2>/dev/null || true
+      break
+    fi
+    sleep 1
+  done
+  rm -f "$PID"
+  return 0
+}
+
+case "${1:-}" in
+  prestart)
+    exit 0
+    ;;
+  start)
+    start_service
+    ;;
+  prestop)
+    exit 0
+    ;;
+  stop)
+    stop_service
+    ;;
+  status)
+    if running_pid >/dev/null; then
+      exit 0
+    fi
+    if [ -f "$PID" ]; then
+      exit 1
+    fi
+    exit 3
+    ;;
+  *)
+    exit 1
+    ;;
+esac
