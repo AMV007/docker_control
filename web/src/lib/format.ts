@@ -136,6 +136,26 @@ export function shortDigest(value?: string | null, length = 12): string {
   return digest.length > length + 2 ? `${digest.slice(0, length)}…` : digest
 }
 
+export function formatUptime(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) {
+    return '—'
+  }
+  const total = Math.floor(seconds)
+  const days = Math.floor(total / 86400)
+  const hours = Math.floor((total % 86400) / 3600)
+  const minutes = Math.floor((total % 3600) / 60)
+  if (days > 0) {
+    return `${days}d ${hours}h`
+  }
+  if (hours > 0) {
+    return `${hours}h ${minutes}m`
+  }
+  if (minutes > 0) {
+    return `${minutes}m`
+  }
+  return `${total}s`
+}
+
 export function formatRunSummary(summary?: RunSummary): string {
   if (!summary) {
     return 'No results yet'

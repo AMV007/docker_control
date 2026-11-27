@@ -5,10 +5,10 @@ import { safeNext } from './safeNext'
 import { AppShell } from './AppShell'
 import { Button } from '../components/Button'
 import { FullPageStatus } from '../components/FullPageStatus'
-import { ComingSoonScreen } from '../screens/ComingSoon'
 import { ContainersScreen } from '../screens/Containers'
 import { HistoryScreen } from '../screens/History'
 import { LoginScreen } from '../screens/Login'
+import { SettingsScreen } from '../screens/Settings'
 import { SetupScreen } from '../screens/Setup'
 
 function SessionLoading() {
@@ -111,15 +111,7 @@ export function AppRoutes() {
       <Route element={<ProtectedLayout />}>
         <Route path="/containers" element={<ContainersScreen />} />
         <Route path="/history" element={<HistoryScreen />} />
-        <Route
-          path="/settings"
-          element={
-            <ComingSoonScreen
-              title="Settings"
-              description="Schedule, notifications, registries and security."
-            />
-          }
-        />
+        <Route path="/settings" element={<SettingsScreen />} />
       </Route>
       <Route path="*" element={<RootRedirect />} />
     </Routes>

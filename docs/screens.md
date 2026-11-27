@@ -71,10 +71,14 @@ Update log (FR-3.6.1, FR-3.6.2).
 
 Tabbed settings page (FR-3.2.4, FR-3.4.1–FR-3.4.3, FR-3.5.1–FR-3.5.4, FR-3.7.3, FR-3.7.4).
 
+- **Layout:** Schedule, Notifications, Registries, Security and About tabs; the shared header shows dirty/saved state with Discard and Save changes. Inactive panels stay mounted but hidden; tabs wrap below 540 px so every section remains visible.
+- **Behavior:** validation errors appear inline and switch to the tab that owns the first invalid field. Save applies without a restart. Masked secrets keep their stored value unless replaced. "Send test" saves pending edits first; failures keep the form intact.
+- **States:** loading; load error with retry; overview warning with retry while settings remain editable; saving state on the shared action bar.
+
 ### 6.1 Schedule
 - Enable scheduler; mode interval (hours) or daily time; maintenance window start/end with "allow all day"; timezone read-only.
 - Shows next run preview and last run.
-- Validation: interval 1–168, start ≠ end, HH:MM format.
+- Validation: interval 1–168, start ≠ end, HH:MM format; health timeout 30–3600 s and settle time 5–600 s.
 
 ### 6.2 Notifications
 - DSM notifications toggle + availability hint + "Send test".
@@ -85,11 +89,12 @@ Tabbed settings page (FR-3.2.4, FR-3.4.1–FR-3.4.3, FR-3.5.1–FR-3.5.4, FR-3.7
 
 ### 6.3 Registries
 - List of registry credentials: host, username, masked password, remove; add form; "Test" per entry.
+- A test requires an image reference whose registry host matches the credential.
 - Hint that Docker Hub official images work anonymously.
 
 ### 6.4 Security
-- Change password (current + new + confirmation).
-- Session note; logout everywhere (invalidates sessions).
+- Change password (current + new + confirmation, minimum 10 characters, maximum 72 bytes).
+- Session note; logout everywhere with confirmation (invalidates sessions).
 
 ### 6.5 About
 - App version, Docker Engine version/API, data file location, log path, timezone, uptime, link to README install notes.

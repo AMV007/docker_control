@@ -7,8 +7,10 @@ import type {
   HistoryStatus,
   Overview,
   PolicyResponse,
+  RegistryTestResponse,
   RunSnapshot,
   Session,
+  Settings,
 } from './types'
 
 const API_ROOT = '/api'
@@ -134,6 +136,22 @@ export const api = {
     const encoded = params.toString()
     return request<HistoryResponse>(`/history${encoded ? `?${encoded}` : ''}`)
   },
+  settings: () => request<Settings>('/settings'),
+  saveSettings: (settings: Settings) =>
+    request<Settings>('/settings', { method: 'PUT', body: settings }),
+  testNotification: (channel: 'dsm' | 'telegram' | 'webhook') =>
+    request<{ ok: boolean }>(`/settings/test/${channel}`, { method: 'POST' }),
+  testRegistry: (payload: {
+    image: string
+    host?: string
+    username?: string
+    password?: string
+  }) => request<RegistryTestResponse>('/registries/test', { method: 'POST', body: payload }),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    request<{ authenticated: boolean }>('/password', {
+      method: 'POST',
+      body: { currentPassword, newPassword },
+    }),
   patchPolicy: (name: string, autoUpdate: boolean) =>
     request<PolicyResponse>(`/containers/${encodeURIComponent(name)}`, {
       method: 'PATCH',

@@ -149,6 +149,79 @@ export interface LastRun {
   problems?: string[]
 }
 
+export type ScheduleMode = 'interval' | 'daily'
+
+export interface ScheduleSettings {
+  enabled: boolean
+  mode: ScheduleMode
+  intervalHours: number
+  dailyAt: string
+  windowEnabled: boolean
+  windowStart: string
+  windowEnd: string
+}
+
+export interface HealthSettings {
+  timeoutSeconds: number
+  settleSeconds: number
+}
+
+export interface DSMChannel {
+  enabled: boolean
+}
+
+export interface TelegramChannel {
+  enabled: boolean
+  token: string
+  chatId: string
+}
+
+export interface WebhookChannel {
+  enabled: boolean
+  url: string
+  secret: string
+}
+
+export interface NotificationEvents {
+  installed: boolean
+  failures: boolean
+  checkErrors: boolean
+}
+
+export interface NotificationSettings {
+  dsm: DSMChannel
+  telegram: TelegramChannel
+  webhook: WebhookChannel
+  events: NotificationEvents
+}
+
+export interface RegistryCredential {
+  host: string
+  username: string
+  password: string
+}
+
+export interface Settings {
+  schedule: ScheduleSettings
+  health: HealthSettings
+  notifications: NotificationSettings
+  registries: RegistryCredential[]
+}
+
+export interface ChannelStatus {
+  channel: string
+  ok: boolean
+  error?: string
+  lastAttempt: string
+}
+
+export interface RegistryTestResponse {
+  ok: boolean
+  status: string
+  remoteDigest?: string
+  error?: string
+}
+
 export interface Overview {
   version: string
   demo: boolean
@@ -180,6 +253,6 @@ export interface Overview {
     lastSummary?: RunSummary
   }
   lastRun?: LastRun
-  notifications: Record<string, unknown>
+  notifications: Record<string, ChannelStatus>
   dsmAvailable: boolean
 }

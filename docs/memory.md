@@ -99,6 +99,14 @@
 - The history table uses `du-table du-history-table`; the shared responsive rules hide column 4, so the history-specific overrides at 900 px and 760 px keep the status column visible. Mobile data labels use the same `td::before` pattern as the dashboard.
 - `HistoryScreen` requests 20 entries with `container` and `status` query parameters, keeps the page on SSE finish, and builds container options from live inventory plus the current page so removed containers remain selectable.
 
+### Settings
+- `SettingsScreen` keeps a deep-cloned `baseline`; dirty detection is a JSON comparison, so server responses must be cloned again after save or the form stays dirty.
+- All five tab panels stay mounted with `hidden` when inactive. This keeps every `aria-controls` target valid and preserves local section state (registry test image/results, password fields) across tab switches. Tests must scope text queries to the visible tab panel because hidden panels remain in the DOM.
+- The tab strip scrolls on wider mobile widths but wraps below 540 px; without the wrap, 360 px shows only three of five tabs with no overflow cue.
+- Notification "Send test" persists dirty settings first and suppresses the success toast for that implicit save. A failed test keeps the edited form and shows the channel error.
+- Registry test credentials are sent only for unsaved entries. Saved entries match by host + username + masked password and send `{image}` so the backend reuses stored credentials; the image host must match the credential host.
+- The About README link uses the module path `github.com/maxim/dockup` and the `#install-on-synology` anchor.
+
 ### Frontend dashboard
 - The dashboard loads overview and containers with `Promise.allSettled`. A failed overview keeps the container list and shows a scoped warning; a failed containers request is the screen error. Unchecked containers are normalized to `unknown` by the API, and the hook keeps a defensive fallback for partial or older responses.
 - `useDashboardData` uses a request sequence ref, so only the newest overlapping initial/reload/finish request can update state.

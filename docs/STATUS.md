@@ -2,7 +2,7 @@
 
 ## Current state
 
-Step 13 is done: container details open from a dashboard row as a full-height panel with fresh inspect data and recent history; History has container/status filters, 20-entry pagination, entry details and SSE-driven refresh. Step 14 (settings screen) is next. Tests: model, store, docker, fake, updater, registry, scheduler, notify, auth, run, httpapi, webui Go suites, 50 Vitest.
+Step 14 is done: the Settings screen has schedule, notifications, registries, security and about tabs with validation, masked secrets, save/discard, channel and registry tests, password change and logout-all. Step 15 (UX polish and accessibility) is next. Tests: model, store, docker, fake, updater, registry, scheduler, notify, auth, run, httpapi, webui Go suites, 62 Vitest.
 
 ## Implementation plan
 
@@ -84,11 +84,11 @@ Step 13 is done: container details open from a dashboard row as a full-height pa
   - **Files:** `web/src/screens/ContainerDetails.tsx`, `History.tsx`, shared components, tests.
   - **Done:** dashboard rows open a full-height details panel with fresh inspect data, local/remote digests, state, networks/ports/mounts, labels, policy toggle, actions and the last 5 history entries; History supports container/status filters, 20-entry pagination, entry details and SSE-driven refresh; loading/error/empty states; 10 new tests, all 50 Vitest green; browser-verified with mocked inventory at desktop, tablet and mobile widths.
 
-- [ ] 14. Settings screen
+- [x] 14. Settings screen
   - **Goal:** schedule, notifications, registries, security and about sections with validation and test buttons.
   - **Requirements:** FR-3.2.4, FR-3.4.1–FR-3.4.3, FR-3.5.1–FR-3.5.4, FR-3.7.3, FR-3.7.4.
   - **Files:** `web/src/screens/Settings.tsx` + sections, tests.
-  - **Done:** all fields validate and save without restart; next-run preview; masked secrets with unchanged semantics; DSM/Telegram/webhook/registry test buttons show results; password change and logout-all; about data; tests green.
+  - **Done:** five tabs with a shared save/discard bar and dirty-state feedback; client and server field errors switch to the affected tab; schedule preview and health fields; masked Telegram/webhook/registry secrets keep the stored value; notification tests save pending edits first; DSM availability, channel statuses, registry add/remove/test with a required image; password change and logout-all; runtime details and README install link; all tab controls resolve to hidden/visible panels, tabs wrap below 540 px; 12 new tests, all 62 Vitest; Go tests, lint and build green; browser-verified at desktop and 360/390 px widths.
 
 - [ ] 15. UX polish and accessibility
   - **Goal:** production-quality states, responsive layout, keyboard access, themes and micro-interactions.
@@ -128,6 +128,7 @@ Step 13 is done: container details open from a dashboard row as a full-height pa
 
 ## Journal
 
+- 2026-11-27: Step 14 complete — tabbed settings with save/discard and dirty tracking, schedule/health validation, notification and registry test buttons, masked secrets, password change/logout-all, runtime About data; inactive panels stay mounted but hidden, tabs wrap at narrow widths; 62 Vitest tests green and browser-verified at desktop and mobile widths.
 - 2026-11-27: Step 13 complete — full-height container details panel with fresh inspect data, policy/actions and recent history; History route with container/status filters, pagination, entry details and live refresh; 50 Vitest tests green.
 - 2026-11-27: Step 12 review fixes — general last-run persistence and distinct problem counts, NAS timezone formatting, local/failed check errors with timestamps, SSE 404 recovery, overlapping-reload protection, scoped overview errors, shared summary formatting, neutral badge tones, health/retry/accessibility polish; 40 Vitest and all Go tests green.
 - 2026-11-27: Step 11 complete — React Router shell with guarded routes, session bootstrap, setup/login/logout, safe post-login redirects, rate-limit countdown, persisted light/dark/system themes with OS tracking, typed fetch client with CSRF handling, accessible base components; 20 Vitest tests green.
