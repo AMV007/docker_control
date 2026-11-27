@@ -95,8 +95,39 @@ ARMv7 is not supported: Synology Container Manager ships only x86_64 and armv8 p
    ```
    On older DSM builds use `--member` instead of `--memberadd`. The dedicated `docker` group avoids adding `sc-dockup` to the privileged `root` group. The group and socket ownership normally survive reboots and DSM upgrades; if Container Manager recreates the socket as `root:root`, repeat the `chown` and restart DockUp.
 3. Open **DockUp** from the DSM main menu (or `http://<nas>:8099`).
-4. Read the one-time token from `/var/packages/dockup/var/setup.token` in an SSH session with root access, enter it with the new admin password, and create the password. The file is owner-only (0600), so File Station cannot read it. The token file is deleted after setup.
+4. Read the one-time token from `/var/packages/dockup/var/setup.token`, enter it with the new admin password, and create the password. The file is owner-only (0600), so File Station cannot read it directly. With SSH, use `sudo cat /var/packages/dockup/var/setup.token`. Without SSH, create a one-time root Task Scheduler task that copies it to a shared folder:
+   ```sh
+   cp /var/packages/dockup/var/setup.token /volume1/Public/dockup-token.txt
+   chmod 644 /volume1/Public/dockup-token.txt
+   ```
+   Replace `/volume1/Public` with a shared folder that exists on the NAS, open the file in File Station, then delete it after setup. The token file is removed by DockUp after the password is created.
 5. Tick the containers to keep updated and set a schedule/window in **Settings**.
+
+### No-SSH Docker access setup
+
+SSH is not required. DSM's **Task Scheduler** can run the same one-time root setup from the web UI:
+
+1. Open **Control Panel → Task Scheduler → Create → Scheduled Task → User-defined script**.
+2. On **General**, name the task (for example `DockUp Docker access`) and select user **root**. Set the schedule to **Manually** for the one-time setup.
+3. On **Task Settings**, paste:
+   ```sh
+   synogroup --add docker 2>/dev/null || true
+   synogroup --memberadd docker sc-dockup
+   chown root:docker /var/run/docker.sock
+   /usr/syno/bin/synopkg restart dockup || synopkg restart dockup
+   ```
+4. Save the task, select it in the task list and click **Run**.
+5. Open DockUp again.
+
+If Container Manager recreates the socket as `root:root` after a reboot, edit the task and add a **Boot-up** trigger, or create a second boot task with a short wait before `chown`:
+
+   ```sh
+   while [ ! -S /var/run/docker.sock ]; do sleep 2; done
+   synogroup --add docker 2>/dev/null || true
+   synogroup --memberadd docker sc-dockup 2>/dev/null || true
+   chown root:docker /var/run/docker.sock
+   /usr/syno/bin/synopkg restart dockup || synopkg restart dockup
+   ```
 
 Manual installs do not receive automatic package updates. Install a newer `.spk` over the old one; the database and logs under `/var/packages/dockup/var/` are preserved. The packaged service always starts without `--fake-engine`. Runtime logs are written to `/var/packages/dockup/var/dockup.log` and rotated at 5 MB, keeping three files; the database is `/var/packages/dockup/var/dockup.db`.
 
