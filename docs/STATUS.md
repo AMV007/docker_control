@@ -2,11 +2,11 @@
 
 ## Current state
 
-Step 1 is next: project skeleton, toolchain and build/test/lint pipeline. No application code yet; docs describe the agreed scope. Tests: 0.
+Step 1 is done: repository builds, tests and lints; `build/dockup` serves the embedded placeholder UI and `/api/health`. Step 2 (domain models and store) is next. Tests: 1 Go, 1 Vitest.
 
 ## Implementation plan
 
-- [ ] 1. Project skeleton, toolchain and app shell
+- [x] 1. Project skeleton, toolchain and app shell
   - **Goal:** a building repository with Go backend, React frontend, embedded placeholder UI, and working build/test/lint commands.
   - **Requirements:** enabler for NFR-6.
   - **Files:** `Makefile`, `go.mod`, `cmd/dockup/main.go`, `internal/version/`, `web/` (Vite + React + TS), ESLint/Prettier/Vitest/Playwright configs, `.gitignore`, `.editorconfig`.
@@ -128,4 +128,5 @@ Step 1 is next: project skeleton, toolchain and build/test/lint pipeline. No app
 
 ## Journal
 
+- 2026-11-27: Step 1 complete — Go 1.27.4 installed locally, Vite/React skeleton embedded into the binary, build/test/lint green.
 - 2026-11-27: Requirements clarified with the user; docs, architecture, screens and 18-step plan created.

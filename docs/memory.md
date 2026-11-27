@@ -3,7 +3,7 @@
 ## Environment
 
 - Development runs in a Linux container (no systemd, no Docker CLI, no `/var/run/docker.sock`).
-- Node.js 22 and npm 10 are available. Go is not preinstalled; step 1 installs a local Go toolchain (download from go.dev into a user-writable directory, no sudo).
+- Node.js 22 and npm 10 are available. Go is not preinstalled; `make tools` downloads Go 1.27.4 to `$HOME/.local/go` (no sudo). `make` picks it up even when it is not on `PATH`.
 - `shellcheck`, `docker` and DSM tooling are absent. Packaging validation uses `sh -n` and a custom structure validator; real-Docker E2E is a script the user or CI can run elsewhere.
 - The only DSM available is the user's NAS (DSM 7.2 x86_64). The final `.spk` is validated structurally here and installed by the user.
 
@@ -51,5 +51,6 @@
 - No real DSM here, so installation scripts are only syntax/structure checked locally.
 
 ### Environment
-- Go toolchain is user-local; `PATH` must include it for every build shell. Makefile should fail with a clear message when `go` is missing.
+- Go toolchain is user-local; `PATH` must include it for every build shell, or use the Makefile (it falls back to `$HOME/.local/go/bin/go`).
+- `web/go.mod` is a deliberate nested module: without it, `go test ./...` walks `web/node_modules` and finds stray Go packages from npm dependencies.
 - Presentation/build tools (icons) must be generated with Go/Python stdlib, not ImageMagick (not installed).
