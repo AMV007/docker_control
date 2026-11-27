@@ -6,7 +6,6 @@ cd "$ROOT"
 VERSION="$(cat VERSION)"
 SPK_REV="$(cat "$ROOT/packaging/SPK_REV")"
 SPK_VERSION="$VERSION-$SPK_REV"
-DOCKER_GROUP="${DOCKER_GROUP:-root}"
 ARCH="${1:-x86_64}"
 X86_64_PLATFORMS="apollolake avoton braswell broadwell broadwellnk broadwellnkv2 broadwellntbap bromolow denverton epyc7002 epyc7003 epyc7003ntb geminilake geminilakenk grantley icelaked kvmx64 purley r1000 r1000nk v1000 v1000nk"
 AARCH64_PLATFORMS="rtd1296 rtd1619b armada37xx"
@@ -29,6 +28,10 @@ case "$ARCH" in
     exit 1
     ;;
 esac
+tool_entry() {
+  printf '    {\n      "relpath": "%s",\n      "user": "package",\n      "group": "package",\n      "capabilities": "cap_dac_override",\n      "permission": "0755"\n    }' "$1"
+}
+
 STAGE="$ROOT/build/spk/$ARCH"
 ROOT_DIR="$STAGE/root"
 TARGET_DIR="$STAGE/package"
@@ -67,7 +70,14 @@ chmod 0644 "$ROOT_DIR/INFO"
 install -m 0644 "$ROOT/packaging/PACKAGE_ICON.PNG" "$ROOT_DIR/PACKAGE_ICON.PNG"
 install -m 0644 "$ROOT/packaging/PACKAGE_ICON_256.PNG" "$ROOT_DIR/PACKAGE_ICON_256.PNG"
 cp -R "$ROOT/packaging/conf" "$ROOT_DIR/conf"
-sed "s/\"join-groupname\": \"[^\"]*\"/\"join-groupname\": \"$DOCKER_GROUP\"/" "$ROOT/packaging/conf/privilege" >"$ROOT_DIR/conf/privilege"
+if [ "$ARCH" = universal ]; then
+  TOOL_ENTRIES="$(tool_entry dockup-x86_64),
+$(tool_entry dockup-aarch64)"
+else
+  TOOL_ENTRIES="$(tool_entry dockup)"
+fi
+awk -v tools="$TOOL_ENTRIES" '{ if ($0 == "@TOOL_ENTRIES@") print tools; else print }' \
+  "$ROOT/packaging/conf/privilege" >"$ROOT_DIR/conf/privilege"
 cp -R "$ROOT/packaging/scripts" "$ROOT_DIR/scripts"
 find "$ROOT_DIR/conf" "$ROOT_DIR/scripts" -type d -exec chmod 0755 {} +
 find "$ROOT_DIR/conf" -type f -exec chmod 0644 {} +

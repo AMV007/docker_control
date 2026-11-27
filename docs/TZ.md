@@ -20,7 +20,7 @@
 ## 2. Platform and constraints
 
 - Synology DSM 7.2 on x86_64 or aarch64, Container Manager with Docker Engine 24+. ARMv7 is not supported because Synology Container Manager is not available for 32-bit ARM NAS models.
-- Distributed as an SPK package; the background service runs as the DSM package user `sc-dockup`, joined to the group that owns `/var/run/docker.sock` (default `root`; rebuild with `DOCKER_GROUP=docker` when the NAS uses a dedicated Docker group).
+- Distributed as an SPK package; the background service runs as the DSM package user `sc-dockup` with `cap_dac_override` on the binary, which allows access to the root-owned `/var/run/docker.sock` without `run-as: root` or the privileged `root` group.
 - Web UI at `http://<nas>:8099`, English UI, its own login (no DSM SSO).
 - Data and logs live under `/var/packages/dockup/var`. The first-run setup token lives at `/var/packages/dockup/var/setup.token`, is created with mode 0600 while no password exists, and is removed after setup.
 - Development environment has neither Docker nor DSM. Verification uses unit tests, a fake Docker engine and Playwright E2E; the user validates the final `.spk` on the NAS.

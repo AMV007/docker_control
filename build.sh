@@ -21,7 +21,6 @@ Options:
 
 Environment:
   SPK_UNIVERSAL=0  build only the separate architecture packages
-  DOCKER_GROUP     socket group, default root (use docker when present)
 
 Examples:
   ./build.sh

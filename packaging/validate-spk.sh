@@ -5,7 +5,6 @@ ROOT="$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)"
 VERSION="$(cat "$ROOT/VERSION")"
 SPK_REV="$(cat "$ROOT/packaging/SPK_REV")"
 SPK_VERSION="$VERSION-$SPK_REV"
-DOCKER_GROUP="${DOCKER_GROUP:-root}"
 ARCH="${1:-x86_64}"
 X86_64_PLATFORMS="apollolake avoton braswell broadwell broadwellnk broadwellnkv2 broadwellntbap bromolow denverton epyc7002 epyc7003 epyc7003ntb geminilake geminilakenk grantley icelaked kvmx64 purley r1000 r1000nk v1000 v1000nk"
 AARCH64_PLATFORMS="rtd1296 rtd1619b armada37xx"
@@ -53,9 +52,12 @@ value() {
 [ "$(value os_min_ver)" = "7.2-64570" ] || fail "INFO os_min_ver must target DSM 7.2"
 [ ! -d "$TMP/ui" ] || fail "UI must live inside package.tgz, not the SPK root"
 grep -q '"run-as": "package"' "$TMP/conf/privilege" || fail "conf/privilege must run as the package user"
-grep -q '"join-groupname": "'"$DOCKER_GROUP"'"' "$TMP/conf/privilege" || fail "conf/privilege must join the Docker group ($DOCKER_GROUP)"
+if grep -q '"join-groupname"' "$TMP/conf/privilege"; then
+  fail "conf/privilege must not join a privileged group; use cap_dac_override"
+fi
 grep -q '"username": "sc-dockup"' "$TMP/conf/privilege" || fail "conf/privilege must use sc-dockup"
 grep -q '"groupname": "synocommunity"' "$TMP/conf/privilege" || fail "conf/privilege must use the synocommunity group"
+grep -q '"capabilities": "cap_dac_override"' "$TMP/conf/privilege" || fail "conf/privilege must grant cap_dac_override for the Docker socket"
 grep -q 'port_conf/dockup.sc' "$TMP/conf/resource" || fail "conf/resource must register the port config"
 for script in "$TMP"/scripts/*; do
   if grep -q -- '--fake-engine' "$script"; then
@@ -97,6 +99,8 @@ case "$ARCH" in
     grep -q 'uname -m' "$TMP/target/dockup" || fail "universal launcher must detect the CPU"
     grep -q 'dockup-x86_64' "$TMP/target/dockup" || fail "universal launcher must select x86_64"
     grep -q 'dockup-aarch64' "$TMP/target/dockup" || fail "universal launcher must select aarch64"
+    grep -q '"relpath": "dockup-x86_64"' "$TMP/conf/privilege" || fail "conf/privilege must grant capability to dockup-x86_64"
+    grep -q '"relpath": "dockup-aarch64"' "$TMP/conf/privilege" || fail "conf/privilege must grant capability to dockup-aarch64"
     LC_ALL=C grep -aFq -- "$VERSION" "$TMP/target/dockup-x86_64" || fail "x86_64 binary version does not match VERSION"
     LC_ALL=C grep -aFq -- "$VERSION" "$TMP/target/dockup-aarch64" || fail "aarch64 binary version does not match VERSION"
     if grep -q -- '--fake-engine' "$TMP/target/dockup"; then
@@ -105,6 +109,7 @@ case "$ARCH" in
     ;;
   *)
     [ "$(binary_arch "$TMP/target/dockup")" = "$ARCH" ] || fail "binary architecture does not match $ARCH"
+    grep -q '"relpath": "dockup"' "$TMP/conf/privilege" || fail "conf/privilege must grant capability to dockup"
     LC_ALL=C grep -aFq -- "$VERSION" "$TMP/target/dockup" || fail "binary version does not match VERSION"
     ;;
 esac

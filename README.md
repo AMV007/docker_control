@@ -70,7 +70,7 @@ Demo mode stores its database in `data/dockup.db`. Use `--data /path/to/dockup.d
 
 ## Install on Synology
 
-Prerequisite: DSM 7.2 with Docker or Container Manager installed and its socket available at `/var/run/docker.sock`. The package runs as the DSM package user `sc-dockup` and joins the socket-owning group (`root` by default; rebuild with `DOCKER_GROUP=docker ./build.sh` if the socket uses a dedicated group). Choose the package matching the NAS CPU:
+Prerequisite: DSM 7.2 with Docker or Container Manager installed and its socket available at `/var/run/docker.sock`. The package runs as the DSM package user `sc-dockup`; the service binary is granted `cap_dac_override` so it can open the root-owned socket without `run-as: root` or membership in the privileged `root` group. Choose the package matching the NAS CPU:
 
 | NAS CPU | Package | Synology `INFO.arch` platforms |
 | --- | --- | --- |
@@ -78,14 +78,14 @@ Prerequisite: DSM 7.2 with Docker or Container Manager installed and its socket 
 | 64-bit ARM (Synology `armv8`) | `dockup-<version>-<rev>-aarch64.spk` | `rtd1296`, `rtd1619b`, `armada37xx` |
 | Either, if unsure | `dockup-<version>-<rev>-universal.spk` | union of both lists |
 
-`make spk` builds the two architecture packages plus a universal package in `build/dist/` by default; `SPK_UNIVERSAL=0 make spk` disables the universal one. The universal package contains both static binaries and a launcher that selects by `uname -m`; it is a manual-install convenience, not the format used for SynoCommunity publication. The `INFO.arch` field lists DSM 7.2 platform codes, not just a single CPU name; `make validate-spk` checks the lists and both ELF architectures. `INFO.version` carries the Synology revision (`0.1.0-1`), and the outer `.spk` is an uncompressed tar; only the inner `package.tgz` is gzip-compressed. If Package Center reports **Invalid file format**, first confirm that the package matches the NAS CPU architecture (x86_64 vs armv8). The local package must not contain `"run-as": "root"`; the fixed packages use `"run-as": "package"` for `sc-dockup`.
+`make spk` builds the two architecture packages plus a universal package in `build/dist/` by default; `SPK_UNIVERSAL=0 make spk` disables the universal one. The universal package contains both static binaries and a launcher that selects by `uname -m`; it is a manual-install convenience, not the format used for SynoCommunity publication. The `INFO.arch` field lists DSM 7.2 platform codes, not just a single CPU name; `make validate-spk` checks the lists and both ELF architectures. `INFO.version` carries the Synology revision (`0.1.0-2`), and the outer `.spk` is an uncompressed tar; only the inner `package.tgz` is gzip-compressed. If Package Center reports **Invalid file format**, first confirm that the package matches the NAS CPU architecture (x86_64 vs armv8). The local package must not contain `"run-as": "root"` or `join-groupname`; it runs as `sc-dockup` and grants `cap_dac_override` to the architecture binary in `conf/privilege`.
 
 ARMv7 is not supported: Synology Container Manager ships only x86_64 and armv8 packages, and the older Docker package is x86_64-only. A 32-bit ARM package would install but could not talk to Docker.
 
 ### A. Manual SPK install (without SynoCommunity)
 
 1. Build the packages on a Linux x86_64 machine with `./build.sh` (or `make spk`), or copy the matching `.spk` from `build/dist/`. If you are unsure about the NAS CPU, use the universal package.
-2. In DSM, open **Package Center → Manual Install**, select the `.spk`, and accept the third-party/unsigned-package warning. DSM 7 always shows a warning for packages that are not signed by Synology. If an older DSM still exposes a trust-level setting, allow packages from any publisher; DSM 7 normally does not require this.
+2. In DSM, open **Package Center → Manual Install**, select the `.spk`, and accept the third-party/unsigned-package warning. DSM 7 always shows a warning for packages that are not signed by Synology. If an older DSM still exposes a trust-level setting, allow packages from any publisher; DSM 7 normally does not require this. Use the `0.1.0-2` files; the earlier `0.1.0-1` package requested `join-groupname: root` and is rejected by Package Center.
 3. Open **DockUp** from the DSM main menu (or `http://<nas>:8099`).
 4. Read the one-time token from `/var/packages/dockup/var/setup.token` in an SSH session with root access, enter it with the new admin password, and create the password. The file is owner-only (0600), so File Station cannot read it. The token file is deleted after setup.
 5. Tick the containers to keep updated and set a schedule/window in **Settings**.
@@ -111,7 +111,7 @@ Packages installed this way are updated through Package Center. Do not add the r
 
 - The source repository is public at [`AMV007/docker_control`](https://github.com/AMV007/docker_control), has the MIT `LICENSE`, and has a reproducible build for the supported architectures. The private GitLab origin remains the working remote. `spksrc/cross/dockup/Makefile` downloads `https://github.com/AMV007/docker_control/archive/refs/tags/v0.1.0.tar.gz`; the GitHub `v0.1.0` tag still has to be created and pushed, then `cross/dockup/digests` must be generated.
 - A draft spksrc overlay is staged in `spksrc/cross/dockup` and `spksrc/spk/dockup`; see [`spksrc/README.md`](spksrc/README.md). It has been dry-run and built locally for `x64` and `aarch64` against a local source mirror, but not yet from the public `v0.1.0` tag or installed on DSM. The local `make spk` output is a prebuilt convenience package, not a substitute for the spksrc source port.
-- The Docker-socket design still needs maintainer approval. The local package and the spksrc draft now use `run-as: package` (`sc-dockup`) plus socket-group membership, defaulting to `root`; `DOCKER_GROUP=docker` can be used when the NAS has a dedicated group. DSM 7 rejects `run-as: root` for unsigned manual packages, so the local package no longer requests root. Root-group membership still needs a real DSM test and explicit SynoCommunity approval; do not submit it as a silently privileged package.
+- The Docker-socket design still needs maintainer approval. The local package uses `run-as: package` (`sc-dockup`) plus `cap_dac_override` on the binary; it does not request root or the privileged `root` group. The spksrc draft still uses a root-group fallback that needs maintainer approval and a real DSM test. The capability grants broad file access and the Docker socket is root-equivalent, so do not submit either model as a silently privileged package.
 - DSM 7.2 architectures are tested: `x64` (Intel/AMD) and `aarch64` (64-bit ARM). ARMv7 is not supported because Container Manager is not available for 32-bit ARM NAS models.
 
 ### Submission workflow
@@ -122,7 +122,7 @@ Packages installed this way are updated through Package Center. Do not add the r
    cp -R spksrc/cross/dockup  /path/to/spksrc/cross/
    cp -R spksrc/spk/dockup    /path/to/spksrc/spk/
    ```
-   The cross Makefile builds the React UI with `native/nodejs-22` and the Go binary with `native/go`; the package Makefile declares the service, port and root-group fallback.
+   The cross Makefile builds the React UI with `native/nodejs-22` and the Go binary with `native/go`; the package Makefile declares the service, port and the provisional root-group fallback.
 3. Generate the source checksums after the tag exists, then build the spksrc package for the supported archs (spksrc uses `x64`, not the local `x86_64` label):
    ```sh
    make -C cross/dockup ARCH=x64 TCVERSION=7.2 digests
@@ -137,7 +137,7 @@ Useful references: [contributing](https://docs.synocommunity.com/contributing/),
 
 ## Security
 
-- The local service and the spksrc draft run as the DSM package user `sc-dockup`, joined to the Docker socket group (`root` by default, configurable with `DOCKER_GROUP`). The web UI is protected by a password (bcrypt), a one-time first-run setup token stored with mode 0600, rate-limited login, signed HttpOnly session cookies and CSRF checks. The setup token is never logged or returned by the API.
+- The local service and the spksrc draft run as the DSM package user `sc-dockup`. The local binary has `cap_dac_override`; the spksrc draft is still provisionally joined to the socket group (configurable with `DOCKER_GROUP`). The web UI is protected by a password (bcrypt), a one-time first-run setup token stored with mode 0600, rate-limited login, signed HttpOnly session cookies and CSRF checks. The setup token is never logged or returned by the API.
 - Bind the port to your LAN only or put DockUp behind the DSM reverse proxy with HTTPS. Do not expose port 8099 to the internet.
 - Secrets (Telegram token, registry passwords, webhook secret) are stored in a 0600 database and never returned by the API.
 

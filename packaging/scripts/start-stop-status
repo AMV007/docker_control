@@ -87,7 +87,7 @@ start_service() {
   if ! docker_available; then
     echo "Docker socket is unavailable: ${DOCKER_HOST:-/var/run/docker.sock}; Docker calls will fail until it appears" >>"$LOG"
   elif ! docker_writable; then
-    echo "Docker socket is not readable/writable by the service user: ${DOCKER_HOST:-/var/run/docker.sock}" >>"$LOG"
+    echo "Docker socket is not writable by the package shell; the service uses cap_dac_override. If Docker calls fail, check the package capability and socket ownership" >>"$LOG"
   fi
 
   "$BIN" --port "$PORT" --data "$DB" --log "$LOG" >>"$LOG" 2>&1 &

@@ -9,8 +9,6 @@ CGO_ENABLED ?= 0
 LDFLAGS := -s -w -X github.com/maxim/dockup/internal/version.Version=$(VERSION)
 SPK_ARCHS ?= x86_64 aarch64
 SPK_UNIVERSAL ?= 1
-DOCKER_GROUP ?= root
-export DOCKER_GROUP
 
 .PHONY: tools web-deps web-build ensure-embed build test lint e2e dev-api dev-web spk validate-spk clean
 
@@ -69,12 +67,12 @@ spk: web-build
 				have_aarch64=1 ;; \
 			*) echo "Unsupported SPK architecture: $$arch" >&2; exit 1 ;; \
 		esac; \
-		DOCKER_GROUP="$(DOCKER_GROUP)" packaging/build-spk.sh "$$arch" "$$bin"; \
-		DOCKER_GROUP="$(DOCKER_GROUP)" packaging/validate-spk.sh "$$arch"; \
+		packaging/build-spk.sh "$$arch" "$$bin"; \
+		packaging/validate-spk.sh "$$arch"; \
 	done; \
 	if [ "$(SPK_UNIVERSAL)" = "1" ] && [ "$$have_x86_64" = "1" ] && [ "$$have_aarch64" = "1" ]; then \
-		DOCKER_GROUP="$(DOCKER_GROUP)" packaging/build-spk.sh universal build/dockup-x86_64 build/dockup-aarch64; \
-		DOCKER_GROUP="$(DOCKER_GROUP)" packaging/validate-spk.sh universal; \
+		packaging/build-spk.sh universal build/dockup-x86_64 build/dockup-aarch64; \
+		packaging/validate-spk.sh universal; \
 	fi
 
 validate-spk: spk
