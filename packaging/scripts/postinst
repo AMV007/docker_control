@@ -2,9 +2,13 @@
 set -eu
 PKG_NAME="${SYNOPKG_PKGNAME:-dockup}"
 PKG_VAR="${SYNOPKG_PKGVAR:-/var/packages/$PKG_NAME/var}"
+SERVICE_USER="sc-$PKG_NAME"
 mkdir -p "$PKG_VAR"
 chmod 700 "$PKG_VAR"
 if [ -f "$PKG_VAR/dockup.log" ]; then
   chmod 600 "$PKG_VAR/dockup.log"
+fi
+if [ "$(id -u)" -eq 0 ] && id "$SERVICE_USER" >/dev/null 2>&1; then
+  chown -R "$SERVICE_USER:$(id -gn "$SERVICE_USER")" "$PKG_VAR" 2>/dev/null || true
 fi
 exit 0

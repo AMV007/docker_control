@@ -12,13 +12,23 @@ PID="$PKG_VAR/dockup.pid"
 PORT="${SYNOPKG_PKGPORT:-8099}"
 HEALTH_URL="http://127.0.0.1:$PORT/api/health"
 
-docker_available() {
+docker_socket() {
   case "${DOCKER_HOST:-}" in
-    unix://*) [ -S "${DOCKER_HOST#unix://}" ] ;;
-    tcp://*|http://*|https://*) return 0 ;;
-    "") [ -S /var/run/docker.sock ] ;;
-    *) return 0 ;;
+    unix://*) printf '%s' "${DOCKER_HOST#unix://}" ;;
+    tcp://*|http://*|https://*) return 1 ;;
+    "") printf '%s' /var/run/docker.sock ;;
+    *) return 1 ;;
   esac
+}
+
+docker_available() {
+  socket="$(docker_socket)" || return 0
+  [ -S "$socket" ]
+}
+
+docker_writable() {
+  socket="$(docker_socket)" || return 0
+  [ -r "$socket" ] && [ -w "$socket" ]
 }
 
 process_owned() {
@@ -76,6 +86,8 @@ start_service() {
   fi
   if ! docker_available; then
     echo "Docker socket is unavailable: ${DOCKER_HOST:-/var/run/docker.sock}; Docker calls will fail until it appears" >>"$LOG"
+  elif ! docker_writable; then
+    echo "Docker socket is not readable/writable by the service user: ${DOCKER_HOST:-/var/run/docker.sock}" >>"$LOG"
   fi
 
   "$BIN" --port "$PORT" --data "$DB" --log "$LOG" >>"$LOG" 2>&1 &

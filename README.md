@@ -70,7 +70,7 @@ Demo mode stores its database in `data/dockup.db`. Use `--data /path/to/dockup.d
 
 ## Install on Synology
 
-Prerequisite: DSM 7.2 with Docker or Container Manager installed and its socket available at `/var/run/docker.sock`. Choose the package matching the NAS CPU:
+Prerequisite: DSM 7.2 with Docker or Container Manager installed and its socket available at `/var/run/docker.sock`. The package runs as the DSM package user `sc-dockup` and joins the socket-owning group (`root` by default; rebuild with `DOCKER_GROUP=docker ./build.sh` if the socket uses a dedicated group). Choose the package matching the NAS CPU:
 
 | NAS CPU | Package | Synology `INFO.arch` platforms |
 | --- | --- | --- |
@@ -86,7 +86,7 @@ ARMv7 is not supported: Synology Container Manager ships only x86_64 and armv8 p
 1. Build the package on a Linux x86_64 machine with `./build.sh` (or `make spk`), or copy the matching `.spk` from `build/dist/`.
 2. In DSM, open **Package Center → Manual Install**, select the `.spk`, and accept the third-party/unsigned-package warning. DSM 7 always shows a warning for packages that are not signed by Synology. If an older DSM still exposes a trust-level setting, allow packages from any publisher; DSM 7 normally does not require this.
 3. Open **DockUp** from the DSM main menu (or `http://<nas>:8099`).
-4. Read the one-time token from `/var/packages/dockup/var/setup.token` in an SSH session with root access, enter it with the new admin password, and create the password. The file is root-only (0600), so File Station cannot read it. The token file is deleted after setup.
+4. Read the one-time token from `/var/packages/dockup/var/setup.token` in an SSH session with root access, enter it with the new admin password, and create the password. The file is owner-only (0600), so File Station cannot read it. The token file is deleted after setup.
 5. Tick the containers to keep updated and set a schedule/window in **Settings**.
 
 Manual installs do not receive automatic package updates. Install a newer `.spk` over the old one; the database and logs under `/var/packages/dockup/var/` are preserved. The packaged service always starts without `--fake-engine`. Runtime logs are written to `/var/packages/dockup/var/dockup.log` and rotated at 5 MB, keeping three files; the database is `/var/packages/dockup/var/dockup.db`.
@@ -110,7 +110,7 @@ Packages installed this way are updated through Package Center. Do not add the r
 
 - The source repository is public at [`AMV007/docker_control`](https://github.com/AMV007/docker_control), has the MIT `LICENSE`, and has a reproducible build for the supported architectures. The private GitLab origin remains the working remote. `spksrc/cross/dockup/Makefile` downloads `https://github.com/AMV007/docker_control/archive/refs/tags/v0.1.0.tar.gz`; the GitHub `v0.1.0` tag still has to be created and pushed, then `cross/dockup/digests` must be generated.
 - A draft spksrc overlay is staged in `spksrc/cross/dockup` and `spksrc/spk/dockup`; see [`spksrc/README.md`](spksrc/README.md). It has been dry-run and built locally for `x64` and `aarch64` against a local source mirror, but not yet from the public `v0.1.0` tag or installed on DSM. The local `make spk` output is a prebuilt convenience package, not a substitute for the spksrc source port.
-- The Docker-socket design is **not approved**. The local package uses `"run-as": "root"`; the spksrc draft uses `SERVICE_USER = auto` (`sc-dockup`) plus `SYSTEM_GROUP = root` (override `DOCKER_GROUP=docker` when that group exists). DSM 7 normally blocks root run-as for unsigned packages, so either get explicit maintainer approval for root-group access or add a reviewed privileged-helper/socket-permission path. Do not submit this as a silently rooted package.
+- The Docker-socket design still needs maintainer approval. The local package and the spksrc draft now use `run-as: package` (`sc-dockup`) plus socket-group membership, defaulting to `root`; `DOCKER_GROUP=docker` can be used when the NAS has a dedicated group. DSM 7 rejects `run-as: root` for unsigned manual packages, so the local package no longer requests root. Root-group membership still needs a real DSM test and explicit SynoCommunity approval; do not submit it as a silently privileged package.
 - DSM 7.2 architectures are tested: `x64` (Intel/AMD) and `aarch64` (64-bit ARM). ARMv7 is not supported because Container Manager is not available for 32-bit ARM NAS models.
 
 ### Submission workflow
@@ -136,7 +136,7 @@ Useful references: [contributing](https://docs.synocommunity.com/contributing/),
 
 ## Security
 
-- The local service runs as root to access `/var/run/docker.sock`; the spksrc draft uses `sc-dockup` plus root-group membership. The web UI is protected by a password (bcrypt), a one-time first-run setup token stored with mode 0600, rate-limited login, signed HttpOnly session cookies and CSRF checks. The setup token is never logged or returned by the API.
+- The local service and the spksrc draft run as the DSM package user `sc-dockup`, joined to the Docker socket group (`root` by default, configurable with `DOCKER_GROUP`). The web UI is protected by a password (bcrypt), a one-time first-run setup token stored with mode 0600, rate-limited login, signed HttpOnly session cookies and CSRF checks. The setup token is never logged or returned by the API.
 - Bind the port to your LAN only or put DockUp behind the DSM reverse proxy with HTTPS. Do not expose port 8099 to the internet.
 - Secrets (Telegram token, registry passwords, webhook secret) are stored in a 0600 database and never returned by the API.
 

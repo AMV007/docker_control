@@ -5,6 +5,7 @@ ROOT="$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)"
 VERSION="$(cat "$ROOT/VERSION")"
 SPK_REV=1
 SPK_VERSION="$VERSION-$SPK_REV"
+DOCKER_GROUP="${DOCKER_GROUP:-root}"
 ARCH="${1:-x86_64}"
 case "$ARCH" in
   x86_64)
@@ -46,7 +47,10 @@ value() {
 [ -n "$(value dsmappname)" ] || fail "INFO dsmappname is required"
 [ "$(value os_min_ver)" = "7.2-64570" ] || fail "INFO os_min_ver must target DSM 7.2"
 [ ! -d "$TMP/ui" ] || fail "UI must live inside package.tgz, not the SPK root"
-grep -q '"run-as": "root"' "$TMP/conf/privilege" || fail "conf/privilege must run as root"
+grep -q '"run-as": "package"' "$TMP/conf/privilege" || fail "conf/privilege must run as the package user"
+grep -q '"join-groupname": "'"$DOCKER_GROUP"'"' "$TMP/conf/privilege" || fail "conf/privilege must join the Docker group ($DOCKER_GROUP)"
+grep -q '"username": "sc-dockup"' "$TMP/conf/privilege" || fail "conf/privilege must use sc-dockup"
+grep -q '"groupname": "synocommunity"' "$TMP/conf/privilege" || fail "conf/privilege must use the synocommunity group"
 grep -q 'port_conf/dockup.sc' "$TMP/conf/resource" || fail "conf/resource must register the port config"
 for script in "$TMP"/scripts/*; do
   if grep -q -- '--fake-engine' "$script"; then

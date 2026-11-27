@@ -20,7 +20,7 @@
 ## 2. Platform and constraints
 
 - Synology DSM 7.2 on x86_64 or aarch64, Container Manager with Docker Engine 24+. ARMv7 is not supported because Synology Container Manager is not available for 32-bit ARM NAS models.
-- Distributed as an SPK package; the background service runs as root to access `/var/run/docker.sock`.
+- Distributed as an SPK package; the background service runs as the DSM package user `sc-dockup`, joined to the group that owns `/var/run/docker.sock` (default `root`; rebuild with `DOCKER_GROUP=docker` when the NAS uses a dedicated Docker group).
 - Web UI at `http://<nas>:8099`, English UI, its own login (no DSM SSO).
 - Data and logs live under `/var/packages/dockup/var`. The first-run setup token lives at `/var/packages/dockup/var/setup.token`, is created with mode 0600 while no password exists, and is removed after setup.
 - Development environment has neither Docker nor DSM. Verification uses unit tests, a fake Docker engine and Playwright E2E; the user validates the final `.spk` on the NAS.
@@ -245,7 +245,7 @@ The fake engine is available only with an explicit `--fake-engine` flag for deve
 
 ## 4. Non-functional requirements
 
-- **NFR-1 Security:** the service runs as root only for Docker socket access; password hashing uses bcrypt; secrets are never logged or returned; the one-time setup token is stored with mode 0600 and only its path is logged; all mutations are CSRF-protected; responses enforce a strict same-origin Content-Security-Policy; Docker API calls are restricted to the operations listed in architecture.md.
+- **NFR-1 Security:** the service runs as the unprivileged DSM package user `sc-dockup`, with only socket-group membership for Docker access; password hashing uses bcrypt; secrets are never logged or returned; the one-time setup token is stored with mode 0600 and only its path is logged; all mutations are CSRF-protected; responses enforce a strict same-origin Content-Security-Policy; Docker API calls are restricted to the operations listed in architecture.md.
 - **NFR-2 Reliability:** a failed update never leaves the original container removed; a persisted update journal restores an original container after a service crash; the database uses transactions; concurrent runs are prevented; update steps are idempotent on retry.
 - **NFR-3 Performance:** with 200 containers, the list API responds in under 2 s on the NAS, the UI first paint is under 1.5 s on LAN, memory stays below 128 MB and the binary is under 80 MB.
 - **NFR-4 Compatibility:** DSM 7.2 on x86_64 or aarch64, Docker Engine 20.10+ (API 1.41+), compose v2 project labels, Docker Hub / GHCR / generic registry v2 with anonymous or basic auth.

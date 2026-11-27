@@ -6,6 +6,7 @@ cd "$ROOT"
 VERSION="$(cat VERSION)"
 SPK_REV=1
 SPK_VERSION="$VERSION-$SPK_REV"
+DOCKER_GROUP="${DOCKER_GROUP:-root}"
 ARCH="${1:-x86_64}"
 BIN="${2:-$ROOT/build/dockup-$ARCH}"
 case "$ARCH" in
@@ -48,6 +49,7 @@ chmod 0644 "$ROOT_DIR/INFO"
 install -m 0644 "$ROOT/packaging/PACKAGE_ICON.PNG" "$ROOT_DIR/PACKAGE_ICON.PNG"
 install -m 0644 "$ROOT/packaging/PACKAGE_ICON_256.PNG" "$ROOT_DIR/PACKAGE_ICON_256.PNG"
 cp -R "$ROOT/packaging/conf" "$ROOT_DIR/conf"
+sed "s/\"join-groupname\": \"[^\"]*\"/\"join-groupname\": \"$DOCKER_GROUP\"/" "$ROOT/packaging/conf/privilege" >"$ROOT_DIR/conf/privilege"
 cp -R "$ROOT/packaging/scripts" "$ROOT_DIR/scripts"
 find "$ROOT_DIR/conf" "$ROOT_DIR/scripts" -type d -exec chmod 0755 {} +
 find "$ROOT_DIR/conf" -type f -exec chmod 0644 {} +

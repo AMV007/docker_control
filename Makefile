@@ -8,6 +8,8 @@ E2E_BROWSERS_PATH ?= $(HOME)/.cache/ms-playwright
 CGO_ENABLED ?= 0
 LDFLAGS := -s -w -X github.com/maxim/dockup/internal/version.Version=$(VERSION)
 SPK_ARCHS ?= x86_64 aarch64
+DOCKER_GROUP ?= root
+export DOCKER_GROUP
 
 .PHONY: tools web-deps web-build ensure-embed build test lint e2e dev-api dev-web spk validate-spk clean
 
@@ -63,8 +65,8 @@ spk: web-build
 				CGO_ENABLED=0 GOOS=linux GOARCH=arm64 $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o "$$bin" ./cmd/dockup ;; \
 			*) echo "Unsupported SPK architecture: $$arch" >&2; exit 1 ;; \
 		esac; \
-		packaging/build-spk.sh "$$arch" "$$bin"; \
-		packaging/validate-spk.sh "$$arch"; \
+		DOCKER_GROUP="$(DOCKER_GROUP)" packaging/build-spk.sh "$$arch" "$$bin"; \
+		DOCKER_GROUP="$(DOCKER_GROUP)" packaging/validate-spk.sh "$$arch"; \
 	done
 
 validate-spk: spk

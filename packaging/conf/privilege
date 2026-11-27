@@ -1,5 +1,8 @@
 {
   "defaults": {
-    "run-as": "root"
-  }
+    "run-as": "package"
+  },
+  "join-groupname": "root",
+  "username": "sc-dockup",
+  "groupname": "synocommunity"
 }
